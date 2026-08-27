@@ -537,7 +537,11 @@ class TestTEMPLATES:
         namespace OperatorAddTest {
         template <class V>
         class CustomVec {
+            template <class>
+            friend class CustomVec;
+
             V fX;
+
         public:
             CustomVec() : fX(0) {}
             CustomVec(const V & a) : fX(a) { }
@@ -920,7 +924,7 @@ class TestTEMPLATES:
             node.fData = 81
             return ev_id
 
-        s = ns.Simulator()
+        s = ns.Simulator
 
         # based on reflected __cpp_name__
         assert s.Schedule1(ns.Time(1.0), ns.cpp_adapt, ns.Node(42)).fId == 42

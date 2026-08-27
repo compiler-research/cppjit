@@ -5,9 +5,14 @@
 
 // Bindings
 #include "CallContext.h"
+#include "cppjit_interop.h"
+#include "cpyrt.h"
 #include "cpyrt/Reflex.h"
 
 namespace cppjit::cpyrt {
+
+extern PyObject* gOverloadResolutionException;
+extern PyObject* gOverloadAmbiguityException;
 
 class CPPInstance;
 
@@ -16,6 +21,7 @@ public:
   virtual ~PyCallable() {}
 
 public:
+  virtual interop::TCppMethod_t GetMethod() { return nullptr; }
   virtual PyObject* GetSignature(bool show_formalargs = true) = 0;
   virtual PyObject* GetSignatureNames() = 0;
   virtual PyObject* GetSignatureTypes() = 0;
@@ -29,9 +35,6 @@ public:
                  request, format);
     return nullptr;
   };
-
-  virtual int GetPriority() = 0;
-  virtual bool IsGreedy() = 0;
 
   virtual int GetMaxArgs() = 0;
   virtual PyObject* GetCoVarNames() = 0;
@@ -50,6 +53,10 @@ public:
   virtual PyCallable* Clone() = 0;
 
   virtual int GetArgMatchScore(PyObject* /* args_tuple */) { return INT_MAX; }
+
+  virtual bool IsSimilarFnType([[maybe_unused]] interop::TCppType_t fn_type) {
+    return false;
+  }
 
 public:
   virtual PyObject* Call(CPPInstance*& self, cpyrt_PyArgs_t args, size_t nargsf,

@@ -94,7 +94,7 @@ static PyNumberMethods nullptr_as_number = {
     0  // nb_inplace_matrix_multiply
 };
 
-static PyTypeObject PyNullPtr_t_Type = {
+PyTypeObject PyNullPtr_t_Type = {
     PyVarObject_HEAD_INIT(&PyType_Type, 0) "nullptr_t", // tp_name
     sizeof(PyObject),                                   // tp_basicsize
     0,                                                  // tp_itemsize
@@ -239,6 +239,8 @@ PyObject* gBusException = nullptr;
 PyObject* gSegvException = nullptr;
 PyObject* gIllException = nullptr;
 PyObject* gAbrtException = nullptr;
+PyObject* gOverloadResolutionException = nullptr;
+PyObject* gOverloadAmbiguityException = nullptr;
 std::unordered_set<interop::TCppScope_t> gPinnedTypes;
 std::ostringstream gCapturedError;
 std::streambuf* gOldErrorBuffer = nullptr;
@@ -1108,6 +1110,15 @@ static int Exec(PyObject* module) {
   gAbrtException =
       PyErr_NewException("cppjit.ll.AbortSignal", cppfatal, nullptr);
   PyModule_AddObject(gThisModule, "AbortSignal", gAbrtException);
+  gOverloadResolutionException = PyErr_NewException(
+      "cppjit.OverloadResolutionException", nullptr, nullptr);
+  PyModule_AddObject(gThisModule, "OverloadResolutionException",
+                     gOverloadResolutionException);
+  gOverloadAmbiguityException =
+      PyErr_NewException("cppjit.OverloadAmbiguityException",
+                         gOverloadResolutionException, nullptr);
+  PyModule_AddObject(gThisModule, "OverloadAmbiguityException",
+                     gOverloadAmbiguityException);
 
   // gbl namespace is injected in cppjit.py
 
