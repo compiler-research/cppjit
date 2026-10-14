@@ -674,6 +674,9 @@ static PyObject* mp_vectorcall(CPPOverload* pymeth, PyObject* const* args,
   if (nMethods == 1) {
     if (!NoImplicit(&ctxt))
       ctxt.fFlags |= CallContext::kAllowImplicit; // no two rounds needed
+    // a caller (e.g. TemplateProxy) may have selected this overload through
+    // its own memoization, which needs verifying as the hashing may collide
+    ctxt.fFlags |= (pymeth->fFlags & CallContext::kMemoized);
     PyObject* result = methods[0]->Call(im_self, args, nargsf, kwds, &ctxt);
     return HandleReturn(pymeth, im_self, result, methods[0], args, nargsf,
                         kwds);
@@ -694,17 +697,19 @@ static PyObject* mp_vectorcall(CPPOverload* pymeth, PyObject* const* args,
   if (memoized_pc) {
     // it is necessary to enable implicit conversions as the memoized call may
     // be from such a conversion case; if the call fails, the implicit flag is
-    // reset below
+    // reset below; the converters are told that this is a memoized call, as
+    // the hashing may collide and some of them would otherwise not fail
     if (!NoImplicit(&ctxt))
       ctxt.fFlags |= CallContext::kAllowImplicit;
+    ctxt.fFlags |= CallContext::kMemoized;
     PyObject* result = memoized_pc->Call(im_self, args, nargsf, kwds, &ctxt);
     if (result)
       return HandleReturn(pymeth, im_self, result, memoized_pc, args, nargsf,
                           kwds);
 
     // fall through: python is dynamic, and so, the hashing isn't infallible
-    ctxt.fFlags &= ~(CallContext::kAllowImplicit | CallContext::kPyException |
-                     CallContext::kCppException);
+    ctxt.fFlags &= ~(CallContext::kAllowImplicit | CallContext::kMemoized |
+                     CallContext::kPyException | CallContext::kCppException);
     PyErr_Clear();
     ResetCallState(pymeth->fSelf, im_self);
   }

@@ -1551,6 +1551,26 @@ class TestTEMPLATES:
         ns.run(G, 7)
         assert seen == [7]
 
+        # the memoized dispatch goes by a hash of the annotations, which may
+        # collide; the callable is then still checked against the memoized
+        # signature (annotations are hashed by value, so a str with a constant
+        # hash forces the collision)
+        class Spelling(str):
+            def __hash__(self):
+                return 0
+
+        def HA(x: Spelling("int")) -> Spelling("int"):
+            return x * 10
+
+        def HB(x: Spelling("float")) -> Spelling("int"):
+            return int(x * 2)
+
+        for _ in range(2):
+            assert ns.call(HA) == 20
+            assert ns.call(HB) == 5
+            assert ns.which(HA) == 1020
+            assert ns.which(HB) == 2005
+
     def test41_instantiation_failure_error_message(self):
         """Rejected instantiation names the template, not garbage"""
 

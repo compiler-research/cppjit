@@ -3014,8 +3014,11 @@ bool cpyrt::FunctionPointerConverter::SetArg(PyObject* pyobject,
 
   // a Python callable whose annotations declare a different function type is
   // wrapped in the implicit round only, as the wrapper converts the arguments
-  // and the return value
-  if (ctxt && !AllowImplicit(ctxt) && !AnnotationsMatch(pyobject)) {
+  // and the return value; a memoized call is selected by a signature hash,
+  // which may collide, so it is checked regardless (on a mismatch the call
+  // fails and falls through to full overload resolution)
+  if (ctxt && (!AllowImplicit(ctxt) || IsMemoized(ctxt)) &&
+      !AnnotationsMatch(pyobject)) {
     if (!NoImplicit(ctxt))
       ctxt->fFlags |= CallContext::kHaveImplicit;
     return false;
