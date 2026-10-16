@@ -1111,7 +1111,7 @@ static int Exec(PyObject* module) {
       PyErr_NewException("cppjit.ll.AbortSignal", cppfatal, nullptr);
   PyModule_AddObject(gThisModule, "AbortSignal", gAbrtException);
   gOverloadResolutionException = PyErr_NewException(
-      "cppjit.OverloadResolutionException", nullptr, nullptr);
+      "cppjit.OverloadResolutionException", PyExc_TypeError, nullptr);
   PyModule_AddObject(gThisModule, "OverloadResolutionException",
                      gOverloadResolutionException);
   gOverloadAmbiguityException =
