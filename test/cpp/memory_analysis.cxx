@@ -101,4 +101,6 @@ int*** allocTable() {
 
 void* allocKlassAsVoid() { return new memAnalysisKlass{0}; }
 
+void analyzerNoBodyRelease(memOwn* obj) { delete obj; }
+
 } // namespace memory
