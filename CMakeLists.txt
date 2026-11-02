@@ -149,6 +149,9 @@ if(CPPJIT_INTEROP_BUNDLED)
     install(DIRECTORY "${CPPINTEROP_STAGE_DIR}/include/"
         DESTINATION cppjit/interop/include
     )
+    install(FILES "${CPPINTEROP_STAGE_DIR}/share/doc/CppInterOp/LICENSE.txt"
+        DESTINATION cppjit/interop
+    )
     install(DIRECTORY "${CPPJIT_INTEROP_CLANG_RESOURCE_DIR}/include/"
         DESTINATION "cppjit/interop/lib/clang/${CPPJIT_INTEROP_CLANG_MAJOR}/include"
     )
