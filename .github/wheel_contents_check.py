@@ -10,6 +10,7 @@ import zipfile
 ALLOWED = [
     "cppjit/*.py",
     "cppjit/libcppjit.so",
+    "cppjit/interop/LICENSE.txt",
     "cppjit/interop/lib/libCppInterOp*",
     "cppjit/interop/lib/clang/*",
     "cppjit/interop/include/*",

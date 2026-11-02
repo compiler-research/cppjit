@@ -149,6 +149,16 @@ if(CPPJIT_INTEROP_BUNDLED)
     install(DIRECTORY "${CPPINTEROP_STAGE_DIR}/include/"
         DESTINATION cppjit/interop/include
     )
+    set(_cppinterop_license "${CPPINTEROP_STAGE_DIR}/share/doc/CppInterOp/LICENSE.txt")
+    install(CODE "
+        if(NOT EXISTS \"${_cppinterop_license}\")
+            message(FATAL_ERROR \"This CppInterOp is too old to install its LICENSE.txt. \"
+                \"Set a newer CPPINTEROP_GIT_TAG or use a clean build directory.\")
+        endif()
+    ")
+    install(FILES "${_cppinterop_license}"
+        DESTINATION cppjit/interop
+    )
     install(DIRECTORY "${CPPJIT_INTEROP_CLANG_RESOURCE_DIR}/include/"
         DESTINATION "cppjit/interop/lib/clang/${CPPJIT_INTEROP_CLANG_MAJOR}/include"
     )
