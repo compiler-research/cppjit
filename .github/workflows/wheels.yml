@@ -50,7 +50,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # ref pins the recipe content the cache key is computed from.
       - uses: compiler-research/ci-workflows/actions/setup-recipe@main
         id: llvm
         with:
@@ -58,7 +57,6 @@ jobs:
           version: '22.1.8'
           os: ${{ matrix.os }}
           arch: ${{ matrix.arch }}
-          ref: 02f380b2e46746cd1c948c085894b8594a867fba
 
       - name: Stage the toolchain at /opt/llvm
         env:
@@ -183,7 +181,6 @@ jobs:
           version: '22.1.8'
           os: ubuntu-24.04
           arch: x86_64
-          ref: 02f380b2e46746cd1c948c085894b8594a867fba
 
       - uses: actions/download-artifact@v8
         with:
