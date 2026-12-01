@@ -121,5 +121,11 @@ void releaseBufferMalloc(int* buf);
 
 [[clang::annotate("cppDeallocNone", 1)]]
 void keepBuffer(int* buf);
+
+[[clang::annotate("cppAllocNewArr")]]
+int*** allocTable();
+
+[[clang::annotate("cppAllocNew")]]
+void* allocKlassAsVoid();
 } // namespace memory
 #endif // MEMORY_ANALYSIS_H

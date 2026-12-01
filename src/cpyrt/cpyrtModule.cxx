@@ -668,10 +668,19 @@ static PyObject* BindObject(PyObject*, PyObject* args, PyObject* kwds) {
     do_cast = cast && PyObject_IsTrue(cast);
   }
 
-  if (do_cast)
-    return BindCppObject(addr, cast_type);
+  PyObject* pyobj = do_cast ? BindCppObject(addr, cast_type)
+                            : BindCppObjectNoCast(addr, cast_type);
 
-  return BindCppObjectNoCast(addr, cast_type);
+  if (pyobj && LowLevelView_Check(arg0) &&
+      ((intptr_t)((LowLevelView*)arg0)->fBufInfo.internal &
+       LowLevelView::kIsOwner)) {
+    if (PyObject_SetAttr(pyobj, PyStrings::gLifeLine, arg0) == -1) {
+      Py_DECREF(pyobj);
+      return nullptr;
+    }
+  }
+
+  return pyobj;
 }
 
 //----------------------------------------------------------------------------

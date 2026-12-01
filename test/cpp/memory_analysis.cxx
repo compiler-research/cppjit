@@ -93,4 +93,12 @@ void releaseBufferMalloc(int* buf) { free(buf); }
 
 void keepBuffer(int* buf) { return; }
 
+int*** allocTable() {
+  static int row[2] = {1, 2};
+  static int* rows[2] = {row, row};
+  return new int**[2]{rows, rows};
+}
+
+void* allocKlassAsVoid() { return new memAnalysisKlass{0}; }
+
 } // namespace memory
