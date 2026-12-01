@@ -15,11 +15,10 @@ using namespace cppjit;
 #include <string.h>
 
 //= memoryview-like object ===================================================
-// This is largely setup just like Python builtin memory view objects, with
-// the exceptions that there is no need of a "base" object (it views on C++
-// memory, not a Python object with a buffer interface), it uses the cpyrt
-// converters, and typed results and assignments are supported. Code reused
-// under PSF License Version 2.
+// This is largely setup just like Python builtin memory view objects (it views
+// on C++ memory, not a Python object with a buffer interface), it uses the
+// cpyrt converters, and typed results and assignments are supported. Code
+// reused under PSF License Version 2.
 
 //- helpers ------------------------------------------------------------------
 static inline void set_strides(Py_buffer& view, size_t itemsize, bool isfix) {
@@ -81,6 +80,7 @@ static void ll_dealloc(cpyrt::LowLevelView* pyobj) {
   if (pyobj->fConverter && pyobj->fConverter->HasState())
     delete pyobj->fConverter;
 
+  Py_XDECREF(pyobj->fBufInfo.obj);
   Py_TYPE(pyobj)->tp_free((PyObject*)pyobj);
 }
 
@@ -400,9 +400,16 @@ static PyObject* ll_item(cpyrt::LowLevelView* self, Py_ssize_t index) {
   void* ptr = ptr_from_index(self, index);
   if (ptr) {
     bool isfix = (intptr_t)view.internal & cpyrt::LowLevelView::kIsFixed;
+    PyObject* res = nullptr;
     if (self->fBufInfo.ndim == 1 || !isfix)
-      return self->fConverter->FromMemory(ptr);
-    return self->fConverter->FromMemory((void*)&ptr);
+      res = self->fConverter->FromMemory(ptr);
+    else
+      res = self->fConverter->FromMemory((void*)&ptr);
+    if (cpyrt::LowLevelView_Check(res)) {
+      Py_INCREF(self);
+      ((cpyrt::LowLevelView*)res)->fBufInfo.obj = (PyObject*)self;
+    }
+    return res;
   }
 
   return nullptr; // error already set by lookup_dimension
@@ -603,6 +610,7 @@ static int ll_getbuf(cpyrt::LowLevelView* self, Py_buffer* view, int flags) {
 
   // start with full copy
   *view = self->fBufInfo;
+  view->obj = NULL;
 
   if (!(flags & PyBUF_FORMAT)) {
     /* NULL indicates that the buffer's data type has been cast to 'B'.
