@@ -477,6 +477,259 @@ class TestMEMORYANALYSIS:
         gc.collect()
 
 
+class TestLOWLEVELVIEWMEMORY:
+    def setup_class(cls):
+        cls.test_dct = test_dct
+        import cppjit
+
+        cppjit.add_include_path(str(currpath.join("cpp", "MemoryOwnership")))
+        cppjit.include("../memory_analysis.h")
+        cls.memory_analysis = cppjit.load_library(cls.test_dct + ".so")
+
+    def test01_newarr_attr(self):
+        import cppjit
+        import cppjit.types
+
+        view = cppjit.gbl.memory.allocIntNewArr(4)
+        assert type(view) == cppjit.types.LowLevelView
+        assert view.__python_owns__
+        assert view.__cpp_array__
+        assert not view.__is_new__
+
+        # the view frees the buffer with ::operator delete[]
+        del view
+        gc.collect()
+
+    def test02_operator_newarr_attr(self):
+        import cppjit
+
+        view = cppjit.gbl.memory.allocIntOperatorNewArr(4)
+        assert view.__python_owns__
+        assert view.__cpp_array__
+        assert not view.__is_new__
+
+        del view
+        gc.collect()
+
+    def test03_new_attr(self):
+        import cppjit
+
+        view = cppjit.gbl.memory.allocIntNew()
+        assert view.__python_owns__
+        assert view.__is_new__
+        assert not view.__cpp_array__
+
+        # the view frees the buffer with ::operator delete
+        del view
+        gc.collect()
+
+    def test04_operator_new_attr(self):
+        import cppjit
+
+        view = cppjit.gbl.memory.allocIntOperatorNew()
+        assert view.__python_owns__
+        assert view.__is_new__
+        assert not view.__cpp_array__
+
+        del view
+        gc.collect()
+
+    def test05_malloc_attr(self):
+        import cppjit
+
+        view = cppjit.gbl.memory.allocIntMalloc(4)
+        assert view.__python_owns__
+        # malloc has no flag of its own: no allocation flag means free()
+        assert not view.__cpp_array__
+        assert not view.__is_new__
+
+        del view
+        gc.collect()
+
+    def test06_no_attr(self):
+        import cppjit
+
+        view = cppjit.gbl.memory.intNoAttrAlloc()
+        assert not view.__python_owns__
+
+        # function has no attribute, so the flags stay as ll_new wrote them:
+        # the user takes ownership, therefore the default delete[] is called
+        view.__python_owns__ = True
+        assert view.__cpp_array__
+        assert not view.__is_new__
+
+        del view
+        gc.collect()
+
+    def test07_release_newarr_buffer(self):
+        import cppjit
+
+        view = cppjit.gbl.memory.allocIntNewArr(4)
+        assert view.__python_owns__
+
+        cppjit.gbl.memory.releaseBufferArr(view)
+        assert not view.__python_owns__
+
+        del view
+        gc.collect()
+
+    def test08_release_newarr_buffer_keyword(self):
+        import cppjit
+
+        view = cppjit.gbl.memory.allocIntNewArr(4)
+
+        cppjit.gbl.memory.releaseBufferArr(buf=view)
+        assert not view.__python_owns__
+
+    def test09_release_new_buffer(self):
+        import cppjit
+
+        view = cppjit.gbl.memory.allocIntNew()
+
+        cppjit.gbl.memory.releaseBuffer(view)
+        assert not view.__python_owns__
+
+        del view
+        gc.collect()
+
+    def test10_release_malloc_buffer(self):
+        import cppjit
+
+        view = cppjit.gbl.memory.allocIntMalloc(4)
+
+        cppjit.gbl.memory.releaseBufferMalloc(view)
+        assert not view.__python_owns__
+
+        del view
+        gc.collect()
+
+    def test11_keep_buffer(self):
+        import cppjit
+
+        view = cppjit.gbl.memory.allocIntNewArr(4)
+
+        # a cppDeallocNone parameter leaves the ownership where it was
+        cppjit.gbl.memory.keepBuffer(view)
+        assert view.__python_owns__
+
+        del view
+        gc.collect()
+
+    def test12_release_with_free(self):
+        import cppjit
+
+        view = cppjit.gbl.malloc(16)
+
+        cppjit.gbl.free(view)
+        assert not view.__python_owns__
+
+        del view
+        gc.collect()
+
+    def test13_subview_holds_parent(self):
+        import cppjit
+
+        view = cppjit.gbl.memory.allocTable()
+        assert view.__python_owns__
+        count = sys.getrefcount(view)
+
+        sub = view[1]
+        assert sys.getrefcount(view) == count + 1
+        # the parent frees the buffer, the sub-view only keeps the parent alive
+        assert not sub.__python_owns__
+
+        # sub reads its address from the buffer of view
+        del view
+        gc.collect()
+        assert sub[0][0] == 1
+
+    def test14_subview_holds_direct_parent(self):
+        import cppjit
+
+        view = cppjit.gbl.memory.allocTable()
+        sub = view[1]
+        count = sys.getrefcount(view)
+        subcount = sys.getrefcount(sub)
+
+        row = sub[1]
+        assert sys.getrefcount(sub) == subcount + 1
+        assert sys.getrefcount(view) == count
+
+        del sub
+        assert sys.getrefcount(view) == count
+        assert row[1] == 2
+
+        del row
+        assert sys.getrefcount(view) == count - 1
+
+    def test15_many_subviews(self):
+        import cppjit
+
+        view = cppjit.gbl.memory.allocTable()
+        count = sys.getrefcount(view)
+
+        subs = [view[0], view[1]]
+        assert sys.getrefcount(view) == count + 2
+
+        del subs
+        assert sys.getrefcount(view) == count
+
+    def test16_element_holds_nothing(self):
+        import cppjit
+
+        row = cppjit.gbl.memory.allocTable()[0][0]
+        count = sys.getrefcount(row)
+
+        elem = row[1]
+        assert elem == 2
+        assert sys.getrefcount(row) == count
+
+    def test17_bind_object_holds_owning_view(self):
+        import cppjit
+        import cppjit.ll
+
+        klass = cppjit.gbl.memory.memAnalysisKlass
+        view = cppjit.gbl.memory.allocKlassAsVoid()
+        alias = cppjit.ll.cast["void*"](view)
+        assert view.__python_owns__
+        assert not alias.__python_owns__
+        count = sys.getrefcount(view)
+
+        obj = cppjit.bind_object(view, klass)
+        assert sys.getrefcount(view) == count + 1
+        assert view.__python_owns__
+        assert not obj.__python_owns__
+
+        # a non-owning view of the same memory does not replace it
+        same = cppjit.bind_object(alias, klass)
+        assert same is obj
+        assert sys.getrefcount(view) == count + 1
+
+        # the proxy releases the view when it goes away
+        del obj, same
+        gc.collect()
+        assert sys.getrefcount(view) == count
+
+        # a non-owning view frees nothing, so the proxy does not hold it
+        aliascount = sys.getrefcount(alias)
+        obj = cppjit.bind_object(alias, klass)
+        assert sys.getrefcount(alias) == aliascount
+        del obj
+
+        # the memory outlives the names of the views
+        obj = cppjit.bind_object(view, klass)
+        obj.val = 2
+        del view, alias
+        gc.collect()
+        assert obj.val == 2
+
+        obj = cppjit.bind_object(cppjit.gbl.memory.allocKlassAsVoid(), klass)
+        gc.collect()
+        assert hasattr(obj, "__lifeline")
+        obj.val = 3
+        assert obj.val == 3
+
+
 @mark.skipif(not IN_CHILD, reason="needs " + FLAGS)
 class TestMEMORYANALYSIS_APINOTES:
     def setup_class(cls):

@@ -11,14 +11,14 @@ using namespace cppjit;
 #include <assert.h>
 #include <limits.h>
 #include <map>
+#include <new>
 #include <string.h>
 
 //= memoryview-like object ===================================================
-// This is largely setup just like Python builtin memory view objects, with
-// the exceptions that there is no need of a "base" object (it views on C++
-// memory, not a Python object with a buffer interface), it uses the cpyrt
-// converters, and typed results and assignments are supported. Code reused
-// under PSF License Version 2.
+// This is largely setup just like Python builtin memory view objects (it views
+// on C++ memory, not a Python object with a buffer interface), it uses the
+// cpyrt converters, and typed results and assignments are supported. Code
+// reused under PSF License Version 2.
 
 //- helpers ------------------------------------------------------------------
 static inline void set_strides(Py_buffer& view, size_t itemsize, bool isfix) {
@@ -66,9 +66,11 @@ static void ll_dealloc(cpyrt::LowLevelView* pyobj) {
   PyMem_Free(pyobj->fBufInfo.strides);
   if ((intptr_t)pyobj->fBufInfo.internal & cpyrt::LowLevelView::kIsOwner) {
     if ((intptr_t)pyobj->fBufInfo.internal & cpyrt::LowLevelView::kIsCppArray)
-      delete[] pyobj->fBuf;
+      ::operator delete[](pyobj->get_buf());
+    else if ((intptr_t)pyobj->fBufInfo.internal & cpyrt::LowLevelView::kIsNew)
+      ::operator delete(pyobj->get_buf());
     else
-      free(pyobj->fBuf);
+      free(pyobj->get_buf());
   }
 
   if (pyobj->fElemCnv != pyobj->fConverter && pyobj->fElemCnv &&
@@ -78,6 +80,7 @@ static void ll_dealloc(cpyrt::LowLevelView* pyobj) {
   if (pyobj->fConverter && pyobj->fConverter->HasState())
     delete pyobj->fConverter;
 
+  Py_XDECREF(pyobj->fBufInfo.obj);
   Py_TYPE(pyobj)->tp_free((PyObject*)pyobj);
 }
 
@@ -107,6 +110,7 @@ static void ll_dealloc(cpyrt::LowLevelView* pyobj) {
 // clang-format off
 CPYRT_LL_FLAG_GETSET(ownership, cpyrt::LowLevelView::kIsOwner,    __python_owns__)
 CPYRT_LL_FLAG_GETSET(cpparray,  cpyrt::LowLevelView::kIsCppArray, __cpp_array__)
+CPYRT_LL_FLAG_GETSET(isnew, cpyrt::LowLevelView::kIsNew, __is_new__)
 // clang-format on
 
 //---------------------------------------------------------------------------
@@ -396,9 +400,16 @@ static PyObject* ll_item(cpyrt::LowLevelView* self, Py_ssize_t index) {
   void* ptr = ptr_from_index(self, index);
   if (ptr) {
     bool isfix = (intptr_t)view.internal & cpyrt::LowLevelView::kIsFixed;
+    PyObject* res = nullptr;
     if (self->fBufInfo.ndim == 1 || !isfix)
-      return self->fConverter->FromMemory(ptr);
-    return self->fConverter->FromMemory((void*)&ptr);
+      res = self->fConverter->FromMemory(ptr);
+    else
+      res = self->fConverter->FromMemory((void*)&ptr);
+    if (cpyrt::LowLevelView_Check(res)) {
+      Py_INCREF(self);
+      ((cpyrt::LowLevelView*)res)->fBufInfo.obj = (PyObject*)self;
+    }
+    return res;
   }
 
   return nullptr; // error already set by lookup_dimension
@@ -599,6 +610,7 @@ static int ll_getbuf(cpyrt::LowLevelView* self, Py_buffer* view, int flags) {
 
   // start with full copy
   *view = self->fBufInfo;
+  view->obj = NULL;
 
   if (!(flags & PyBUF_FORMAT)) {
     /* NULL indicates that the buffer's data type has been cast to 'B'.
@@ -916,6 +928,8 @@ static PyGetSetDef ll_getset[] = {
     {(char*)"format", (getter)ll_typecode, nullptr, nullptr, nullptr},
     {(char*)"typecode", (getter)ll_typecode, nullptr, nullptr, nullptr},
     {(char*)"shape", (getter)ll_shape, (setter)ll_setshape, nullptr, nullptr},
+    {(char*)"__is_new__", (getter)ll_getisnew, (setter)ll_setisnew,
+     (char*)"If true, this buffer is allocated with new", nullptr},
     {(char*)nullptr, nullptr, nullptr, nullptr, nullptr}};
 
 namespace cppjit::cpyrt {

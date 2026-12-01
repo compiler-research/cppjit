@@ -71,4 +71,34 @@ void memOwner::releaseOverloaded(memOwn* keep, memOwn* obj) { delete obj; }
 
 void releaseFree(memOwner* self, memOwn* obj) { delete obj; }
 
+int* allocIntNewArr(int count) { return new int[count]; }
+
+int* allocIntOperatorNewArr(size_t count) {
+  return (int*)::operator new[](count * sizeof(int));
+}
+
+int* allocIntNew() { return new int; }
+
+int* allocIntOperatorNew() { return (int*)::operator new(sizeof(int)); }
+
+int* allocIntMalloc(size_t count) { return (int*)malloc(count * sizeof(int)); }
+
+int* intNoAttrAlloc() { return new int[5]; }
+
+void releaseBufferArr(int* buf) { delete[] buf; }
+
+void releaseBuffer(int* buf) { delete buf; }
+
+void releaseBufferMalloc(int* buf) { free(buf); }
+
+void keepBuffer(int* buf) { return; }
+
+int*** allocTable() {
+  static int row[2] = {1, 2};
+  static int* rows[2] = {row, row};
+  return new int**[2]{rows, rows};
+}
+
+void* allocKlassAsVoid() { return new memAnalysisKlass{0}; }
+
 } // namespace memory
