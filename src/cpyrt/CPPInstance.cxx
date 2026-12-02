@@ -121,7 +121,7 @@ cpyrt::CPPInstance* cpyrt::CPPInstance::Copy(void* cppinst,
 
   // look for user-provided __cpp_copy__ (not reusing __copy__ b/c of
   // differences in semantics: need to pass in the new instance) ...
-  PyObject* cpy = PyObject_GetAttrString(self, (char*)"__cpp_copy__");
+  PyObject* cpy = PyObject_GetAttrString(self, "__cpp_copy__");
   if (cpy && PyCallable_Check(cpy)) {
     PyObject* args = PyTuple_New(1);
     Py_INCREF(newinst);
@@ -439,17 +439,17 @@ PyObject* op_reduce(PyObject* self, PyObject* args) {
 
 //----------------------------------------------------------------------------
 static PyMethodDef op_methods[] = {
-    {(char*)"__destruct__", (PyCFunction)op_destruct, METH_NOARGS,
-     (char*)"call the C++ destructor"},
-    {(char*)"__dispatch__", (PyCFunction)op_dispatch, METH_VARARGS,
-     (char*)"dispatch to selected overload"},
-    {(char*)"__smartptr__", (PyCFunction)op_get_smartptr, METH_NOARGS,
-     (char*)"get associated smart pointer, if any"},
-    {(char*)"__reduce__", (PyCFunction)op_reduce, METH_NOARGS,
-     (char*)"reduce method for serialization"},
-    {(char*)"__reshape__", (PyCFunction)op_reshape, METH_O,
-     (char*)"cast pointer to 1D array type"},
-    {(char*)nullptr, nullptr, 0, nullptr}};
+    {"__destruct__", (PyCFunction)op_destruct, METH_NOARGS,
+     "call the C++ destructor"},
+    {"__dispatch__", (PyCFunction)op_dispatch, METH_VARARGS,
+     "dispatch to selected overload"},
+    {"__smartptr__", (PyCFunction)op_get_smartptr, METH_NOARGS,
+     "get associated smart pointer, if any"},
+    {"__reduce__", (PyCFunction)op_reduce, METH_NOARGS,
+     "reduce method for serialization"},
+    {"__reshape__", (PyCFunction)op_reshape, METH_O,
+     "cast pointer to 1D array type"},
+    {nullptr, nullptr, 0, nullptr}};
 
 //= cpyrt object proxy construction/destruction ===========================
 static CPPInstance* op_new(PyTypeObject* subtype, PyObject*, PyObject*) {
@@ -743,7 +743,7 @@ static Py_hash_t op_hash(CPPInstance* self) {
   if (stdhash) {
     PyObject* hashcls = CreateScopeProxy(stdhash);
     PyObject* dct = PyObject_GetAttr(hashcls, PyStrings::gDict);
-    bool isValid = PyMapping_HasKeyString(dct, (char*)"__call__");
+    bool isValid = PyMapping_HasKeyString(dct, "__call__");
     Py_DECREF(dct);
     if (isValid) {
       PyObject* hashobj = PyObject_CallObject(hashcls, nullptr);
@@ -964,16 +964,15 @@ static PyObject* op_get_malloc(CPPInstance* pyobj, void*) {
 }
 //-----------------------------------------------------------------------------
 static PyGetSetDef op_getset[] = {
-    {(char*)"__python_owns__", (getter)op_getownership, (setter)op_setownership,
-     (char*)"If true, python manages the life time of this object", nullptr},
-    {(char*)"__is_array_alloc__", (getter)op_get_array_alloc, nullptr,
-     (char*)"If true, the object was allocated with new[]/operator new[]",
-     nullptr},
-    {(char*)"__is_no_construct__", (getter)op_get_no_construct, nullptr,
-     (char*)"If true, the memory is raw: no constructor was run", nullptr},
-    {(char*)"__is_malloc__", (getter)op_get_malloc, nullptr,
-     (char*)"If true, the object was allocated with malloc", nullptr},
-    {(char*)nullptr, nullptr, nullptr, nullptr, nullptr}};
+    {"__python_owns__", (getter)op_getownership, (setter)op_setownership,
+     "If true, python manages the life time of this object", nullptr},
+    {"__is_array_alloc__", (getter)op_get_array_alloc, nullptr,
+     "If true, the object was allocated with new[]/operator new[]", nullptr},
+    {"__is_no_construct__", (getter)op_get_no_construct, nullptr,
+     "If true, the memory is raw: no constructor was run", nullptr},
+    {"__is_malloc__", (getter)op_get_malloc, nullptr,
+     "If true, the object was allocated with malloc", nullptr},
+    {nullptr, nullptr, nullptr, nullptr, nullptr}};
 
 //= cpyrt type number stubs to allow dynamic overrides =====================
 #define CPYRT_STUB_BODY(name, op)                                              \
@@ -1051,7 +1050,7 @@ static PyGetSetDef op_getset[] = {
         Utility::FindUnaryOperator((PyObject*)Py_TYPE(pyobj), #op);            \
     if (pyfunc &&                                                              \
         Utility::AddToClass((PyObject*)Py_TYPE(pyobj), #label, pyfunc))        \
-      return PyObject_CallMethod(pyobj, (char*)#label, nullptr);               \
+      return PyObject_CallMethod(pyobj, #label, nullptr);                      \
     PyErr_SetString(PyExc_NotImplementedError, "");                            \
     return nullptr;                                                            \
   }
@@ -1109,10 +1108,10 @@ static PyNumberMethods op_as_number = {
 //= cpyrt object proxy type ===============================================
 PyTypeObject CPPInstance_Type = {
     PyVarObject_HEAD_INIT(&CPPScope_Type,
-                          0)(char*) "cppjit.CPPInstance", // tp_name
-    sizeof(CPPInstance),                                  // tp_basicsize
-    0,                                                    // tp_itemsize
-    (destructor)op_dealloc,                               // tp_dealloc
+                          0) "cppjit.CPPInstance", // tp_name
+    sizeof(CPPInstance),                           // tp_basicsize
+    0,                                             // tp_itemsize
+    (destructor)op_dealloc,                        // tp_dealloc
     0,                 // tp_vectorcall_offset / tp_print
     0,                 // tp_getattr
     0,                 // tp_setattr
@@ -1128,7 +1127,7 @@ PyTypeObject CPPInstance_Type = {
     0,                 // tp_setattro
     0,                 // tp_as_buffer
     Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE | Py_TPFLAGS_HAVE_GC, // tp_flags
-    (char*)"cppjit object proxy (internal)",                       // tp_doc
+    "cppjit object proxy (internal)",                              // tp_doc
     (traverseproc)op_traverse,   // tp_traverse
     (inquiry)op_clear,           // tp_clear
     (richcmpfunc)op_richcompare, // tp_richcompare
