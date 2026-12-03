@@ -887,3 +887,55 @@
    fun:_ZN4llvm25FunctionToLoopPassAdaptor3runERNS_8FunctionERNS_15AnalysisManagerIS1_JEEE
    fun:_ZN4llvm6detail9PassModelINS_8FunctionENS_25FunctionToLoopPassAdaptorENS_15AnalysisManagerIS2_JEEEJEE3runERS2_RS5_
 }
+
+#
+# aarch64 glibc string-primitive false positives. On arm64 glibc's
+# word-at-a-time wcsncpy, strncmp and strnlen load an aligned word that
+# reaches past the end of the string, still inside the mapped buffer. The
+# trailing bytes never change the result. Memcheck reports the compare as
+# depending on uninitialised values anyway. These reproduce with cppjit
+# absent (python3 -c pass, tput, os.putenv run under valgrind) and only on
+# conda-forge valgrind 3.28 on aarch64. apt valgrind 3.22 does not report
+# them. x86_64 is unaffected. CPython carries the sibling wcscmp block in
+# Misc/valgrind-python.supp. Remove these once a later valgrind stops
+# flagging the glibc arm64 string routines.
+#
+{
+   aarch64-cpython-pathconfig-wcsncpy
+   Memcheck:Cond
+   fun:wcsncpy
+   fun:wcsncpy
+   fun:_Py_w*
+}
+{
+   aarch64-ncurses-terminfo-strnlen
+   Memcheck:Cond
+   fun:strnlen
+   fun:__printf_buffer
+   fun:__vsprintf_internal
+}
+{
+   aarch64-glibc-vsnprintf-strnlen
+   Memcheck:Cond
+   fun:strnlen
+   fun:__printf_buffer
+   fun:__vsnprintf_internal
+}
+{
+   aarch64-glibc-setenv-strncmp
+   Memcheck:Cond
+   fun:strncmp
+   fun:__add_to_environ
+}
+{
+   aarch64-glibc-unsetenv-strncmp
+   Memcheck:Cond
+   fun:strncmp
+   fun:unsetenv
+}
+{
+   aarch64-glibc-getenv-strncmp
+   Memcheck:Cond
+   fun:strncmp
+   fun:getenv
+}
