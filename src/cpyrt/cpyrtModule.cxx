@@ -291,8 +291,7 @@ static PyObject* MakeCppTemplateClass(PyObject* /* self */, PyObject* args) {
 }
 
 //----------------------------------------------------------------------------
-static char* GCIA_kwlist[] = {(char*)"instance", (char*)"field", (char*)"byref",
-                              NULL};
+static const char* GCIA_kwlist[] = {"instance", "field", "byref", NULL};
 static void* GetCPPInstanceAddress(const char* fname, PyObject* args,
                                    PyObject* kwds) {
   // Helper to get the address (address-of-address) of various object proxy
@@ -300,9 +299,8 @@ static void* GetCPPInstanceAddress(const char* fname, PyObject* args,
   CPPInstance* pyobj = 0;
   PyObject* pyname = 0;
   int byref = 0;
-  if (PyArg_ParseTupleAndKeywords(args, kwds, const_cast<char*>("O|O!b"),
-                                  GCIA_kwlist, &pyobj, &PyUnicode_Type, &pyname,
-                                  &byref)) {
+  if (PyArg_ParseTupleAndKeywords(args, kwds, "O|O!b", (char**)GCIA_kwlist,
+                                  &pyobj, &PyUnicode_Type, &pyname, &byref)) {
 
     if (CPPInstance_Check(pyobj)) {
       if (pyname != 0) {
@@ -677,8 +675,7 @@ static PyObject* BindObject(PyObject*, PyObject* args, PyObject* kwds) {
 //----------------------------------------------------------------------------
 static PyObject* BindValue(PyObject*, PyObject* args, PyObject* kwds) {
   // Read through the converter for the given type name, at the given address.
-  static const char* kwlist[] = {(char*)"type_name", (char*)"address",
-                                 (char*)"dims", nullptr};
+  static const char* kwlist[] = {"type_name", "address", "dims", nullptr};
 
   const char* type_name = nullptr;
   PyObject* pyaddress = nullptr;
@@ -919,60 +916,57 @@ static PyObject* EndCaptureStderr(PyObject*, PyObject*) {
 
 //- data -----------------------------------------------------------------------
 static PyMethodDef gcpyrtMethods[] = {
-    {(char*)"CreateScopeProxy", (PyCFunction)cpyrt::CreateScopeProxy,
-     METH_VARARGS, (char*)"cppjit internal function"},
-    {(char*)"MakeCppTemplateClass", (PyCFunction)MakeCppTemplateClass,
-     METH_VARARGS, (char*)"cppjit internal function"},
-    {(char*)"_DestroyPyStrings", (PyCFunction)cpyrt::DestroyPyStrings,
-     METH_NOARGS, (char*)"cppjit internal function"},
-    {(char*)"addressof", (PyCFunction)addressof, METH_VARARGS | METH_KEYWORDS,
-     (char*)"Retrieve address of proxied object or field as a value."},
-    {(char*)"as_cobject", (PyCFunction)AsCObject, METH_VARARGS | METH_KEYWORDS,
-     (char*)"Retrieve address of proxied object or field in a CObject."},
-    {(char*)"as_capsule", (PyCFunction)AsCapsule, METH_VARARGS | METH_KEYWORDS,
-     (char*)"Retrieve address of proxied object or field in a PyCapsule."},
-    {(char*)"as_ctypes", (PyCFunction)AsCTypes, METH_VARARGS | METH_KEYWORDS,
-     (char*)"Retrieve address of proxied object or field in a ctypes "
-            "c_void_p."},
-    {(char*)"as_memoryview", (PyCFunction)AsMemoryView, METH_O,
-     (char*)"Represent an array of objects as raw memory."},
-    {(char*)"bind_object", (PyCFunction)BindObject,
-     METH_VARARGS | METH_KEYWORDS,
-     (char*)"Create an object of given type, from given address."},
-    {(char*)"bind_value", (PyCFunction)BindValue, METH_VARARGS | METH_KEYWORDS,
-     (char*)"Read a value of given type, from given address."},
-    {(char*)"move", (PyCFunction)Move, METH_O,
-     (char*)"Cast the C++ object to become movable."},
-    {(char*)"add_pythonization", (PyCFunction)AddPythonization, METH_VARARGS,
-     (char*)"Add a pythonizor."},
-    {(char*)"remove_pythonization", (PyCFunction)RemovePythonization,
-     METH_VARARGS, (char*)"Remove a pythonizor."},
-    {(char*)"_pin_type", (PyCFunction)PinType, METH_O,
-     (char*)"Install a type pinning."},
-    {(char*)"_add_type_reducer", (PyCFunction)AddTypeReducer, METH_VARARGS,
-     (char*)"Add a type reducer."},
-    {(char*)"SetHeuristicMemoryPolicy", (PyCFunction)SetHeuristicMemoryPolicy,
+    {"CreateScopeProxy", (PyCFunction)cpyrt::CreateScopeProxy, METH_VARARGS,
+     "cppjit internal function"},
+    {"MakeCppTemplateClass", (PyCFunction)MakeCppTemplateClass, METH_VARARGS,
+     "cppjit internal function"},
+    {"_DestroyPyStrings", (PyCFunction)cpyrt::DestroyPyStrings, METH_NOARGS,
+     "cppjit internal function"},
+    {"addressof", (PyCFunction)addressof, METH_VARARGS | METH_KEYWORDS,
+     "Retrieve address of proxied object or field as a value."},
+    {"as_cobject", (PyCFunction)AsCObject, METH_VARARGS | METH_KEYWORDS,
+     "Retrieve address of proxied object or field in a CObject."},
+    {"as_capsule", (PyCFunction)AsCapsule, METH_VARARGS | METH_KEYWORDS,
+     "Retrieve address of proxied object or field in a PyCapsule."},
+    {"as_ctypes", (PyCFunction)AsCTypes, METH_VARARGS | METH_KEYWORDS,
+     "Retrieve address of proxied object or field in a ctypes "
+     "c_void_p."},
+    {"as_memoryview", (PyCFunction)AsMemoryView, METH_O,
+     "Represent an array of objects as raw memory."},
+    {"bind_object", (PyCFunction)BindObject, METH_VARARGS | METH_KEYWORDS,
+     "Create an object of given type, from given address."},
+    {"bind_value", (PyCFunction)BindValue, METH_VARARGS | METH_KEYWORDS,
+     "Read a value of given type, from given address."},
+    {"move", (PyCFunction)Move, METH_O,
+     "Cast the C++ object to become movable."},
+    {"add_pythonization", (PyCFunction)AddPythonization, METH_VARARGS,
+     "Add a pythonizor."},
+    {"remove_pythonization", (PyCFunction)RemovePythonization, METH_VARARGS,
+     "Remove a pythonizor."},
+    {"_pin_type", (PyCFunction)PinType, METH_O, "Install a type pinning."},
+    {"_add_type_reducer", (PyCFunction)AddTypeReducer, METH_VARARGS,
+     "Add a type reducer."},
+    {"SetHeuristicMemoryPolicy", (PyCFunction)SetHeuristicMemoryPolicy,
      METH_VARARGS,
-     (char*)"Set the global memory policy, which affects object ownership when "
-            "objects are passed as function arguments."},
-    {(char*)"SetImplicitSmartPointerConversion",
+     "Set the global memory policy, which affects object ownership when "
+     "objects are passed as function arguments."},
+    {"SetImplicitSmartPointerConversion",
      (PyCFunction)SetImplicitSmartPointerConversion, METH_VARARGS,
-     (char*)"Enable or disable the implicit conversion to smart pointers in "
-            "function calls (on by default)."},
-    {(char*)"SetGlobalSignalPolicy", (PyCFunction)SetGlobalSignalPolicy,
-     METH_VARARGS,
-     (char*)"Set the global signal policy, which determines whether a jmp "
-            "address should be saved to return to after a "
-            "C++ segfault. In practical terms: trap signals in safe mode to "
-            "prevent interpreter abort."},
-    {(char*)"SetOwnership", (PyCFunction)SetOwnership, METH_VARARGS,
-     (char*)"Modify held C++ object ownership."},
-    {(char*)"AddSmartPtrType", (PyCFunction)AddSmartPtrType, METH_VARARGS,
-     (char*)"Add a smart pointer to the list of known smart pointer types."},
-    {(char*)"_begin_capture_stderr", (PyCFunction)BeginCaptureStderr,
-     METH_NOARGS, (char*)"Begin capturing stderr to a in memory buffer."},
-    {(char*)"_end_capture_stderr", (PyCFunction)EndCaptureStderr, METH_NOARGS,
-     (char*)"End capturing stderr and returns the captured buffer."},
+     "Enable or disable the implicit conversion to smart pointers in "
+     "function calls (on by default)."},
+    {"SetGlobalSignalPolicy", (PyCFunction)SetGlobalSignalPolicy, METH_VARARGS,
+     "Set the global signal policy, which determines whether a jmp "
+     "address should be saved to return to after a "
+     "C++ segfault. In practical terms: trap signals in safe mode to "
+     "prevent interpreter abort."},
+    {"SetOwnership", (PyCFunction)SetOwnership, METH_VARARGS,
+     "Modify held C++ object ownership."},
+    {"AddSmartPtrType", (PyCFunction)AddSmartPtrType, METH_VARARGS,
+     "Add a smart pointer to the list of known smart pointer types."},
+    {"_begin_capture_stderr", (PyCFunction)BeginCaptureStderr, METH_NOARGS,
+     "Begin capturing stderr to a in memory buffer."},
+    {"_end_capture_stderr", (PyCFunction)EndCaptureStderr, METH_NOARGS,
+     "End capturing stderr and returns the captured buffer."},
     {nullptr, nullptr, 0, nullptr}};
 
 struct module_state {
@@ -1071,30 +1065,28 @@ extern "C" PyObject* PyInit_libcppjit() {
   // inject identifiable nullptr and default
   gNullPtrObject = (PyObject*)&_cpyrt_NullPtrStruct;
   Py_INCREF(gNullPtrObject);
-  PyModule_AddObject(gThisModule, (char*)"nullptr", gNullPtrObject);
+  PyModule_AddObject(gThisModule, "nullptr", gNullPtrObject);
 
   gDefaultObject = (PyObject*)&_cpyrt_DefaultStruct;
   Py_INCREF(gDefaultObject);
-  PyModule_AddObject(gThisModule, (char*)"default", gDefaultObject);
+  PyModule_AddObject(gThisModule, "default", gDefaultObject);
 
   // C++-specific exceptions
   PyObject* cppfatal =
-      PyErr_NewException((char*)"cppjit.ll.FatalError", nullptr, nullptr);
-  PyModule_AddObject(gThisModule, (char*)"FatalError", cppfatal);
+      PyErr_NewException("cppjit.ll.FatalError", nullptr, nullptr);
+  PyModule_AddObject(gThisModule, "FatalError", cppfatal);
 
-  gBusException =
-      PyErr_NewException((char*)"cppjit.ll.BusError", cppfatal, nullptr);
-  PyModule_AddObject(gThisModule, (char*)"BusError", gBusException);
-  gSegvException = PyErr_NewException((char*)"cppjit.ll.SegmentationViolation",
-                                      cppfatal, nullptr);
-  PyModule_AddObject(gThisModule, (char*)"SegmentationViolation",
-                     gSegvException);
-  gIllException = PyErr_NewException((char*)"cppjit.ll.IllegalInstruction",
-                                     cppfatal, nullptr);
-  PyModule_AddObject(gThisModule, (char*)"IllegalInstruction", gIllException);
+  gBusException = PyErr_NewException("cppjit.ll.BusError", cppfatal, nullptr);
+  PyModule_AddObject(gThisModule, "BusError", gBusException);
+  gSegvException =
+      PyErr_NewException("cppjit.ll.SegmentationViolation", cppfatal, nullptr);
+  PyModule_AddObject(gThisModule, "SegmentationViolation", gSegvException);
+  gIllException =
+      PyErr_NewException("cppjit.ll.IllegalInstruction", cppfatal, nullptr);
+  PyModule_AddObject(gThisModule, "IllegalInstruction", gIllException);
   gAbrtException =
-      PyErr_NewException((char*)"cppjit.ll.AbortSignal", cppfatal, nullptr);
-  PyModule_AddObject(gThisModule, (char*)"AbortSignal", gAbrtException);
+      PyErr_NewException("cppjit.ll.AbortSignal", cppfatal, nullptr);
+  PyModule_AddObject(gThisModule, "AbortSignal", gAbrtException);
 
   // gbl namespace is injected in cppjit.py
 

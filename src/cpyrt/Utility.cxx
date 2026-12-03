@@ -915,7 +915,7 @@ std::string cpyrt::Utility::CT2CppNameS(PyObject* pytc, bool allow_voidp) {
   // helper to convert ctypes' `_type_` info to the equivalent C++ name
   const char* name = "";
   if (PyUnicode_Check(pytc)) {
-    char tc = ((char*)PyUnicode_AsUTF8(pytc))[0];
+    char tc = PyUnicode_AsUTF8(pytc)[0];
     switch (tc) {
     case '?':
       name = "bool";
@@ -1154,7 +1154,7 @@ bool cpyrt::Utility::InitProxy(PyObject* module, PyTypeObject* pytype,
 
   // add proxy type to the given module
   Py_INCREF(pytype); // PyModule_AddObject steals reference
-  if (PyModule_AddObject(module, (char*)name, (PyObject*)pytype) < 0) {
+  if (PyModule_AddObject(module, name, (PyObject*)pytype) < 0) {
     Py_DECREF(pytype);
     return false;
   }
@@ -1415,7 +1415,7 @@ Py_ssize_t cpyrt::Utility::GetBuffer(PyObject* pyobject, char tc, int size,
         // clarify error message
         auto error = FetchPyError();
         PyObject* pyvalue2 = PyUnicode_FromFormat(
-            (char*)"%s and given element size (%ld) do not match needed (%d)",
+            "%s and given element size (%ld) do not match needed (%d)",
             PyUnicode_AsUTF8(error.fValue.get()),
             seqmeths->sq_length
                 ? (long)(buflen / (*(seqmeths->sq_length))(pyobject))

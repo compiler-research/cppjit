@@ -274,8 +274,7 @@ static inline bool SetLifeLine(PyObject* holder, PyObject* target,
   // reuse when the C++ side is being overwritten
   std::ostringstream attr_name;
   attr_name << "__" << ref;
-  auto res =
-      PyObject_SetAttrString(holder, (char*)attr_name.str().c_str(), target);
+  auto res = PyObject_SetAttrString(holder, attr_name.str().c_str(), target);
   return res != -1;
 }
 
@@ -286,8 +285,7 @@ static bool HasLifeLine(PyObject* holder, intptr_t ref) {
 
   std::ostringstream attr_name;
   attr_name << "__" << ref;
-  PyObject* res =
-      PyObject_GetAttrString(holder, (char*)attr_name.str().c_str());
+  PyObject* res = PyObject_GetAttrString(holder, attr_name.str().c_str());
 
   if (res) {
     Py_DECREF(res);
@@ -1335,8 +1333,7 @@ bool cpyrt::CStringConverter::SetArg(PyObject* pyobject, Parameter& para,
   // verify (too long string will cause truncation, no crash)
   if (fMaxSize != std::string::npos && fMaxSize < fBuffer.size())
     if (PyErr_WarnEx(PyExc_RuntimeWarning,
-                     (char*)"string too long for char array (truncated)",
-                     1) < 0)
+                     "string too long for char array (truncated)", 1) < 0)
       return false;
 
   if (!ctxt->fPyContext) {
@@ -1364,7 +1361,7 @@ PyObject* cpyrt::CStringConverter::FromMemory(void* address) {
 
     if (*(void**)address ==
         (void*)fBuffer.data()) // if we're buffering, we know the size
-      return PyUnicode_FromStringAndSize((char*)fBuffer.data(), fBuffer.size());
+      return PyUnicode_FromStringAndSize(fBuffer.data(), fBuffer.size());
 
     // no idea about lentgth: cut on \0
     return PyUnicode_FromString(*(char**)address);
@@ -1386,8 +1383,7 @@ bool cpyrt::CStringConverter::ToMemory(PyObject* value, void* address,
   // verify (too long string will cause truncation, no crash)
   if (fMaxSize != std::string::npos && fMaxSize < (std::string::size_type)len)
     if (PyErr_WarnEx(PyExc_RuntimeWarning,
-                     (char*)"string too long for char array (truncated)",
-                     1) < 0)
+                     "string too long for char array (truncated)", 1) < 0)
       return false;
 
   // if address is available, and it wasn't set by this converter, assume a
@@ -1467,8 +1463,7 @@ bool cpyrt::WCStringConverter::ToMemory(PyObject* value, void* address,
   // verify (too long string will cause truncation, no crash)
   if (fMaxSize != std::wstring::npos && fMaxSize < (std::wstring::size_type)len)
     if (PyErr_WarnEx(PyExc_RuntimeWarning,
-                     (char*)"string too long for wchar_t array (truncated)",
-                     1) < 0)
+                     "string too long for wchar_t array (truncated)", 1) < 0)
       return false;
 
   Py_ssize_t res = -1;
@@ -1534,8 +1529,7 @@ bool cpyrt::WCStringConverter::ToMemory(PyObject* value, void* address,
     /* verify (too long string will cause truncation, no crash) */             \
     if (fMaxSize != std::wstring::npos && maxbytes < len) {                    \
       if (PyErr_WarnEx(PyExc_RuntimeWarning,                                   \
-                       (char*)"string too long for " #type                     \
-                              " array (truncated)",                            \
+                       "string too long for " #type " array (truncated)",      \
                        1) < 0) {                                               \
         Py_DECREF(bstr);                                                       \
         return false;                                                          \

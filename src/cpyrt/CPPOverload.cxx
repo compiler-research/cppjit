@@ -505,7 +505,7 @@ static PyObject* mp_func_defaults(CPPOverload* pymeth, void*) {
 static PyObject* mp_func_globals(CPPOverload* /* pymeth */, void*) {
   // Return this function's global dict (hard-wired to be the cppjit module);
   // used for lookup of names from co_code indexing into co_names.
-  PyObject* pyglobal = PyModule_GetDict(PyImport_AddModule((char*)"cppjit"));
+  PyObject* pyglobal = PyModule_GetDict(PyImport_AddModule("cppjit"));
   Py_XINCREF(pyglobal);
   return pyglobal;
 }
@@ -600,48 +600,47 @@ static PyObject* mp_getcppname(CPPOverload* pymeth, void*) {
 
 //----------------------------------------------------------------------------
 static PyGetSetDef mp_getset[] = {
-    {(char*)"__name__", (getter)mp_name, nullptr, nullptr, nullptr},
-    {(char*)"__module__", (getter)mp_module, nullptr, nullptr, nullptr},
-    {(char*)"__doc__", (getter)mp_doc, (setter)mp_doc_set, nullptr, nullptr},
+    {"__name__", (getter)mp_name, nullptr, nullptr, nullptr},
+    {"__module__", (getter)mp_module, nullptr, nullptr, nullptr},
+    {"__doc__", (getter)mp_doc, (setter)mp_doc_set, nullptr, nullptr},
 
     // to be more python-like, where these are duplicated as well; to actually
     // derive from the python method or function type is too memory-expensive,
     // given that most of the members of those types would not be used
-    {(char*)"im_func", (getter)mp_meth_func, nullptr, nullptr, nullptr},
-    {(char*)"im_self", (getter)mp_meth_self, nullptr, nullptr, nullptr},
-    {(char*)"im_class", (getter)mp_meth_class, nullptr, nullptr, nullptr},
+    {"im_func", (getter)mp_meth_func, nullptr, nullptr, nullptr},
+    {"im_self", (getter)mp_meth_self, nullptr, nullptr, nullptr},
+    {"im_class", (getter)mp_meth_class, nullptr, nullptr, nullptr},
 
-    {(char*)"func_closure", (getter)mp_func_closure, nullptr, nullptr, nullptr},
-    {(char*)"func_code", (getter)mp_func_code, nullptr, nullptr, nullptr},
-    {(char*)"func_defaults", (getter)mp_func_defaults, nullptr, nullptr,
+    {"func_closure", (getter)mp_func_closure, nullptr, nullptr, nullptr},
+    {"func_code", (getter)mp_func_code, nullptr, nullptr, nullptr},
+    {"func_defaults", (getter)mp_func_defaults, nullptr, nullptr, nullptr},
+    {"func_globals", (getter)mp_func_globals, nullptr, nullptr, nullptr},
+    {"func_doc", (getter)mp_doc, (setter)mp_doc_set, nullptr, nullptr},
+    {"func_name", (getter)mp_name, nullptr, nullptr, nullptr},
+    {"func_overloads_types", (getter)mp_func_overloads_types, nullptr, nullptr,
      nullptr},
-    {(char*)"func_globals", (getter)mp_func_globals, nullptr, nullptr, nullptr},
-    {(char*)"func_doc", (getter)mp_doc, (setter)mp_doc_set, nullptr, nullptr},
-    {(char*)"func_name", (getter)mp_name, nullptr, nullptr, nullptr},
-    {(char*)"func_overloads_types", (getter)mp_func_overloads_types, nullptr,
-     nullptr, nullptr},
-    {(char*)"func_overloads_names", (getter)mp_func_overloads_names, nullptr,
-     nullptr, nullptr},
+    {"func_overloads_names", (getter)mp_func_overloads_names, nullptr, nullptr,
+     nullptr},
 
     // flags to control behavior
-    {(char*)"__creates__", (getter)mp_getcreates, (setter)mp_setcreates,
-     (char*)"For ownership rules of result: if true, objects are python-owned",
+    {"__creates__", (getter)mp_getcreates, (setter)mp_setcreates,
+     "For ownership rules of result: if true, objects are python-owned",
      nullptr},
-    {(char*)"__mempolicy__", (getter)mp_getmempolicy, (setter)mp_setmempolicy,
-     (char*)"Unused", nullptr},
-    {(char*)"__set_lifeline__", (getter)mp_getlifeline, (setter)mp_setlifeline,
-     (char*)"If true, set a lifeline from the return value onto self", nullptr},
-    {(char*)"__release_gil__", (getter)mp_getthreaded, (setter)mp_setthreaded,
-     (char*)"If true, releases GIL on call into C++", nullptr},
-    {(char*)"__useffi__", (getter)mp_getuseffi, (setter)mp_setuseffi,
-     (char*)"not implemented", nullptr},
-    {(char*)"__sig2exc__", (getter)mp_getsig2exc, (setter)mp_setsig2exc,
-     (char*)"If true, turn signals into Python exceptions", nullptr},
+    {"__mempolicy__", (getter)mp_getmempolicy, (setter)mp_setmempolicy,
+     "Unused", nullptr},
+    {"__set_lifeline__", (getter)mp_getlifeline, (setter)mp_setlifeline,
+     "If true, set a lifeline from the return value onto self", nullptr},
+    {"__release_gil__", (getter)mp_getthreaded, (setter)mp_setthreaded,
+     "If true, releases GIL on call into C++", nullptr},
+    {"__useffi__", (getter)mp_getuseffi, (setter)mp_setuseffi,
+     "not implemented", nullptr},
+    {"__sig2exc__", (getter)mp_getsig2exc, (setter)mp_setsig2exc,
+     "If true, turn signals into Python exceptions", nullptr},
 
     // basic reflection information
-    {(char*)"__cpp_name__", (getter)mp_getcppname, nullptr, nullptr, nullptr},
+    {"__cpp_name__", (getter)mp_getcppname, nullptr, nullptr, nullptr},
 
-    {(char*)nullptr, nullptr, nullptr, nullptr, nullptr}};
+    {nullptr, nullptr, nullptr, nullptr, nullptr}};
 
 //= cpyrt method proxy function behavior ==================================
 static PyObject* mp_vectorcall(CPPOverload* pymeth, PyObject* const* args,
@@ -774,7 +773,7 @@ static PyObject* mp_vectorcall(CPPOverload* pymeth, PyObject* const* args,
         // this should not happen; set an error to prevent core dump and report
         PyObject* sig = methods[i]->GetPrototype();
         PyErr_Format(PyExc_SystemError, "%s =>\n    %s", PyUnicode_AsUTF8(sig),
-                     (char*)"nullptr result without error in overload call");
+                     "nullptr result without error in overload call");
         Py_DECREF(sig);
       }
 
@@ -994,23 +993,23 @@ static PyObject* mp_reflex(CPPOverload* pymeth, PyObject* args) {
 
 //----------------------------------------------------------------------------
 static PyMethodDef mp_methods[] = {
-    {(char*)"__overload__", (PyCFunction)mp_overload, METH_VARARGS,
-     (char*)"select overload for dispatch"},
-    {(char*)"__add_overload__", (PyCFunction)mp_add_overload, METH_O,
-     (char*)"add a new overload"},
-    {(char*)"__cpp_reflex__", (PyCFunction)mp_reflex, METH_VARARGS,
-     (char*)"C++ overload reflection information"},
-    {(char*)nullptr, nullptr, 0, nullptr}};
+    {"__overload__", (PyCFunction)mp_overload, METH_VARARGS,
+     "select overload for dispatch"},
+    {"__add_overload__", (PyCFunction)mp_add_overload, METH_O,
+     "add a new overload"},
+    {"__cpp_reflex__", (PyCFunction)mp_reflex, METH_VARARGS,
+     "C++ overload reflection information"},
+    {nullptr, nullptr, 0, nullptr}};
 
 } // unnamed namespace
 
 //= cpyrt method proxy type ===============================================
 PyTypeObject CPPOverload_Type = {
     PyVarObject_HEAD_INIT(&PyType_Type,
-                          0)(char*) "cppjit.CPPOverload", // tp_name
-    sizeof(CPPOverload),                                  // tp_basicsize
-    0,                                                    // tp_itemsize
-    (destructor)mp_dealloc,                               // tp_dealloc
+                          0) "cppjit.CPPOverload", // tp_name
+    sizeof(CPPOverload),                           // tp_basicsize
+    0,                                             // tp_itemsize
+    (destructor)mp_dealloc,                        // tp_dealloc
     offsetof(CPPOverload, fVectorCall),
     0,                              // tp_getattr
     0,                              // tp_setattr
@@ -1026,36 +1025,36 @@ PyTypeObject CPPOverload_Type = {
     0,                              // tp_setattro
     0,                              // tp_as_buffer
     Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC | Py_TPFLAGS_HAVE_VECTORCALL |
-        Py_TPFLAGS_METHOD_DESCRIPTOR,        // tp_flags
-    (char*)"cppjit method proxy (internal)", // tp_doc
-    (traverseproc)mp_traverse,               // tp_traverse
-    (inquiry)mp_clear,                       // tp_clear
-    (richcmpfunc)mp_richcompare,             // tp_richcompare
-    0,                                       // tp_weaklistoffset
-    0,                                       // tp_iter
-    0,                                       // tp_iternext
-    mp_methods,                              // tp_methods
-    0,                                       // tp_members
-    mp_getset,                               // tp_getset
-    0,                                       // tp_base
-    0,                                       // tp_dict
-    (descrgetfunc)mp_descr_get,              // tp_descr_get
-    0,                                       // tp_descr_set
-    0,                                       // tp_dictoffset
-    0,                                       // tp_init
-    0,                                       // tp_alloc
-    (newfunc)mp_new,                         // tp_new
-    0,                                       // tp_free
-    0,                                       // tp_is_gc
-    0,                                       // tp_bases
-    0,                                       // tp_mro
-    0,                                       // tp_cache
-    0,                                       // tp_subclasses
-    0,                                       // tp_weaklist
-    0,                                       // tp_del
-    0,                                       // tp_version_tag
-    0,                                       // tp_finalize
-    0                                        // tp_vectorcall
+        Py_TPFLAGS_METHOD_DESCRIPTOR, // tp_flags
+    "cppjit method proxy (internal)", // tp_doc
+    (traverseproc)mp_traverse,        // tp_traverse
+    (inquiry)mp_clear,                // tp_clear
+    (richcmpfunc)mp_richcompare,      // tp_richcompare
+    0,                                // tp_weaklistoffset
+    0,                                // tp_iter
+    0,                                // tp_iternext
+    mp_methods,                       // tp_methods
+    0,                                // tp_members
+    mp_getset,                        // tp_getset
+    0,                                // tp_base
+    0,                                // tp_dict
+    (descrgetfunc)mp_descr_get,       // tp_descr_get
+    0,                                // tp_descr_set
+    0,                                // tp_dictoffset
+    0,                                // tp_init
+    0,                                // tp_alloc
+    (newfunc)mp_new,                  // tp_new
+    0,                                // tp_free
+    0,                                // tp_is_gc
+    0,                                // tp_bases
+    0,                                // tp_mro
+    0,                                // tp_cache
+    0,                                // tp_subclasses
+    0,                                // tp_weaklist
+    0,                                // tp_del
+    0,                                // tp_version_tag
+    0,                                // tp_finalize
+    0                                 // tp_vectorcall
     CPYRT_PYTYPE_TAIL};
 
 } // namespace cppjit::cpyrt
