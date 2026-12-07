@@ -43,7 +43,7 @@ bazel_dep(name = "rules_python", version = "1.8.5")
 llvm = use_extension("@cppjit_bazel//:llvm.bzl", "llvm")
 
 # Match the CMake build's CMAKE_CXX_STANDARD. A mixed standard across the
-# libcppjit / libclangCppInterOp boundary silently changes inline bodies.
+# libcppjit / libCppInterOp boundary silently changes inline bodies.
 llvm.config(cxx_std = "c++20")
 use_repo(llvm, llvm = "cppjit_llvm")
 

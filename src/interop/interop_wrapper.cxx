@@ -119,7 +119,7 @@ static InterOpPaths cppinterop_paths() {
   return Paths;
 }
 
-// The one place libclangCppInterOp is dlopen'd.
+// The one place libCppInterOp is dlopen'd.
 static bool loadDispatchAPI(const InterOpPaths& Paths) {
   if (!Cpp::LoadDispatchAPI(Paths.Library.c_str())) {
     std::cerr << "[cppjit] Failed to load CppInterOp" << std::endl;

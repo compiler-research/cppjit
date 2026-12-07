@@ -138,7 +138,7 @@ def _cppinterop_test_common(name, srcs, extra_copts, extra_deps, data, env, incl
     )
 
 def cppinterop_cc_test(name, srcs, extra_copts = [], extra_deps = [], extra_dynamic_deps = [], data = [], env = {}, extra_tags = []):
-    """A CppInterOp gtest linking clangCppInterOp via dynamic_deps.
+    """A CppInterOp gtest linking CppInterOp via dynamic_deps.
 
     extra_tags adds to the LLVM tags, so a consumer can select or exclude a
     test with --test_tag_filters.
@@ -175,7 +175,7 @@ def cppinterop_cc_test(name, srcs, extra_copts = [], extra_deps = [], extra_dyna
     )
 
 def cppinterop_dispatch_cc_test(name, srcs):
-    """DispatchTests: dlopen's clangCppInterOp, so NO solib/llvm linkage."""
+    """DispatchTests: dlopen's CppInterOp, so NO solib/llvm linkage."""
     cppinterop_is_self = is_main_repo(native.repository_name())
     cppinterop_rloc = repo_rloc("@cppinterop", cppinterop_is_self)
     cxx_shim_dir = cppinterop_rloc + "/cxx_shim"
@@ -189,7 +189,7 @@ def cppinterop_dispatch_cc_test(name, srcs):
         # solib arrives via dlopen at runtime; the common data already ships it.
         data = [],
         # CPPINTEROP_BIN_DIR is the artifacts prefix the tests dlopen
-        # <prefix>/lib/libclangCppInterOp.so from; the solib's shared_lib_name
+        # <prefix>/lib/libCppInterOp.so from; the solib's shared_lib_name
         # gives it that lib/ component under runfiles, whose root is the cwd.
         env = _jit_cxx_env(base_env | {
             "CPPINTEROP_BIN_DIR": cppinterop_rloc,

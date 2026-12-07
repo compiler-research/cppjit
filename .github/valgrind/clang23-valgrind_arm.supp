@@ -4,7 +4,7 @@
 # clang-23 reads uninitialised bytes in several Sema and AST paths that
 # stay clean on x86_64 but trip on aarch64, so the shared file's
 # llvm/llvm-project#194147 family does not cover them. Unlike the
-# clang-22 arm file, this cell's libclangCppInterOp.so now carries local
+# clang-22 arm file, this cell's libCppInterOp.so now carries local
 # symbol names, so these are anchored by function name like the x86_64
 # file rather than on obj: frames. Taken from valgrind's
 # --gen-suppressions output on the arm nightly (7 contexts, all under

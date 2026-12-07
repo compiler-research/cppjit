@@ -74,6 +74,22 @@ jobs:
           || contains(github.event.pull_request.labels.*.name, 'build-wheels')) }}
         run: echo 'CIBW_BUILD=cp314-*' >> "$GITHUB_ENV"
 
+      # If the author of the PR has a CppInterOp branch of the same name in
+      # their fork, build against it, as the test jobs do.
+      - name: Find matching CppInterOp branch
+        if: ${{ github.event_name == 'pull_request' && github.head_ref != 'main' }}
+        shell: bash
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BRANCH: ${{ github.head_ref }}
+          GIT_TERMINAL_PROMPT: 0
+        run: |
+          sha=$(git ls-remote "https://github.com/${AUTHOR}/CppInterOp" "refs/heads/${BRANCH}" | cut -f1)
+          if [ -n "$sha" ]; then
+            echo "SKBUILD_CMAKE_DEFINE=CPPINTEROP_GIT_REPOSITORY=https://github.com/${AUTHOR}/CppInterOp.git;CPPINTEROP_GIT_TAG=${sha}" >> "$GITHUB_ENV"
+            echo "CIBW_ENVIRONMENT_PASS_LINUX=SKBUILD_CMAKE_DEFINE" >> "$GITHUB_ENV"
+          fi
+
       - uses: pypa/cibuildwheel@v4.2.0
 
       - name: Assert the build left the checkout clean
