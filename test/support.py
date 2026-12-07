@@ -167,3 +167,4 @@ def _jit_resolves_std_filesystem():
 
 CAN_JIT_STD_FILESYSTEM = _jit_resolves_std_filesystem()
 IS_VALGRIND = True if os.getenv("IS_VALGRIND") else False
+IS_FREE_THREADED = not getattr(sys, "_is_gil_enabled", lambda: True)()
