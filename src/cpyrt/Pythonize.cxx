@@ -880,7 +880,7 @@ static PyObject* MapFromPairs(PyObject* self, PyObject* pairs) {
       Py_DECREF(value);
       Py_DECREF(key);
     }
-    Py_DECREF(pair);
+    Py_XDECREF(pair);
     if (!sires) {
       Py_DECREF(si_call);
       Py_DECREF(result);
