@@ -1,8 +1,7 @@
 import py
-from pytest import mark, raises, skip
+from pytest import mark, raises
 from support import (
     IS_MAC,
-    ispypy,
     pylong,
     setup_make,
 )
@@ -331,9 +330,6 @@ class TestPYTHONIFY:
 
     def test14_bound_unbound_calls(self):
         """Test (un)bound method calls"""
-
-        if ispypy:
-            skip("segfaults in pypy")
 
         import cppjit
 
