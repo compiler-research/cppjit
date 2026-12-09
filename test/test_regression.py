@@ -1772,3 +1772,24 @@ class TestREGRESSION:
         # member function pointers are not function pointers; they are not
         # supported, but must not crash either
         ns.get_mf()
+
+    def test58_bound_pythonization_churn_is_steady(self):
+        """Binding a C pythonization over and over keeps allocations steady"""
+
+        import subprocess
+
+        # Every v.data binds a new method object. A fresh process gives the
+        # allocator a known state.
+        code = (
+            "import gc, sys, cppjit\n"
+            "v = cppjit.gbl.std.vector[int]()\n"
+            "v.data\n"
+            "def churn():\n"
+            "    ms = [v.data for _ in range(300)]\n"
+            "    del ms\n"
+            "    gc.collect()\n"
+            "    return sys.getallocatedblocks()\n"
+            "blocks = [churn() for _ in range(4)]\n"
+            "assert max(blocks) - min(blocks) < 64, blocks\n"
+        )
+        subprocess.run([sys.executable, "-c", code], check=True)
