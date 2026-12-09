@@ -5,7 +5,11 @@
 #endif
 #endif
 
-#include "precommondefs.h" // This defines several system feature macros and should be included before any system header.
+// CppInterOp's inline JitCall asserts call JitCall::AreArgumentsValid, which
+// the dispatch table does not provide. Keep them compiled out in every build.
+#ifndef NDEBUG
+#define NDEBUG
+#endif
 
 // Bindings
 #include "cppjit_interop.h"
@@ -279,7 +283,7 @@ static void defineRuntimeHelpers() {
 // before the first libcppjit use. Thread-safe and idempotent; returns 1 on
 // success.
 extern "C" {
-RPY_EXPORTED int LoadCppInterOp();
+int LoadCppInterOp();
 }
 
 extern "C" int LoadCppInterOp() {
