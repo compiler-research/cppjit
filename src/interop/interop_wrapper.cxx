@@ -180,13 +180,13 @@ static void expandOriginInInterpreterArgs() {
 // CppInterOp itself appends CPPINTEROP_EXTRA_INTERPRETER_ARGS inside
 // CreateInterpreter, so nothing needs to be forwarded from here.
 static interop::TInterp_t
-acquireOrCreateInterpreter(const InterOpPaths& Paths) {
+acquireOrCreateInterpreter(const InterOpPaths& Paths, const char* CxxStd) {
   if (auto existingInterp = Cpp::GetInterpreter())
     return existingInterp;
 
   expandOriginInInterpreterArgs();
 
-  std::vector<const char*> args = {"-std=c++17"};
+  std::vector<const char*> args = {CxxStd ? CxxStd : "-std=c++17"};
 #if !(defined(__arm64__) && defined(__APPLE__))
   // apple silicon clang rejects -march=native
   args.push_back("-march=native");
@@ -276,22 +276,23 @@ static void defineRuntimeHelpers() {
 
 // Load CppInterOp and set up the interpreter. A dlopen during static
 // initialization is unsafe, so _cpython_cppjit.py calls this explicitly
-// before the first libcppjit use. Thread-safe and idempotent; returns 1 on
+// before the first libcppjit use. CxxStd, e.g. "-std=c++20", replaces the
+// default standard when non-null. Thread-safe and idempotent; returns 1 on
 // success.
 extern "C" {
-RPY_EXPORTED int LoadCppInterOp();
+RPY_EXPORTED int LoadCppInterOp(const char* CxxStd);
 }
 
-extern "C" int LoadCppInterOp() {
+extern "C" int LoadCppInterOp(const char* CxxStd) {
   static std::once_flag Once;
   static int Loaded = 0;
-  std::call_once(Once, [] {
+  std::call_once(Once, [CxxStd] {
     std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
     const InterOpPaths Paths = cppinterop_paths();
     if (!loadDispatchAPI(Paths))
       return;
 
-    if (!acquireOrCreateInterpreter(Paths)) {
+    if (!acquireOrCreateInterpreter(Paths, CxxStd)) {
       std::cerr << "[cppjit] Failed to create the C++ interpreter" << std::endl;
       return;
     }
