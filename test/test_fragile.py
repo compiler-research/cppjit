@@ -10,7 +10,6 @@ from support import (
     IS_MAC,
     IS_MAC_ARM,
     IS_WINDOWS,
-    ispypy,
     setup_make,
 )
 
@@ -216,8 +215,6 @@ class TestFRAGILE:
             d.overload(None)  # raises TypeError
             assert 0
         except TypeError as e:
-            # TODO: pypy-c does not indicate which argument failed to convert, CPython does
-            # likewise there are still minor differences in descriptiveness of messages
             err_msg = str(e).replace(" ", "")
             assert "fragile::D::overload()" in err_msg
             assert "TypeError: takes at most 0 arguments (1 given)" in str(e)
@@ -796,9 +793,6 @@ class TestSIGNALS:
     @mark.xfail(run=False, reason="Crashes")
     def test01_abortive_signals(self):
         """Conversion from abortive signals to Python exceptions"""
-
-        if ispypy:
-            skip("signals not yet implemented")
 
         if IS_MAC_ARM:
             skip("JIT exceptions from signals not supported on Mac ARM")

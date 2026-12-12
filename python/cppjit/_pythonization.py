@@ -127,9 +127,6 @@ def rename_attribute(match_class, orig_attribute, new_attribute, keep_orig=False
 #     return method_pythonizor(match_class, orig_attribute, new_attribute, keep_orig)
 
 
-# Shared with PyPy:
-
-
 def add_overload(match_class, match_method, overload):
     class method_pythonizor(object):
         def __init__(self, match_class, match_method, overload):

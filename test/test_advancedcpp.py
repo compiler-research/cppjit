@@ -1,11 +1,10 @@
 import py
-from pytest import mark, raises, skip
+from pytest import mark, raises
 from support import (
     IS_MAC,
     IS_MAC_ARM,
     IS_VALGRIND,
     IS_WINDOWS,
-    ispypy,
     pylong,
     setup_make,
 )
@@ -462,9 +461,6 @@ class TestADVANCEDCPP:
 
         o = some_concrete_class()
 
-        # TODO: figure out the PyPy equivalent of CObject (may have to do this
-        # through the C-API from C++)
-
         # cobj = cppjit.as_cobject(o)
         addr = cppjit.addressof(o)
 
@@ -658,9 +654,6 @@ class TestADVANCEDCPP:
 
     def test17_assign_to_return_byref(self):
         """Test assignment to an instance returned by reference"""
-
-        if ispypy:
-            skip("segfaults in pypy")
 
         from cppjit import gbl
 
