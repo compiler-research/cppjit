@@ -37,9 +37,10 @@ git clone <this repo> && cd cppjit
 LLVM_DIR=/path/to/llvm bazelisk test //...
 ```
 
-CppInterOp comes from the pinned archive in `MODULE.bazel` — the commit
-`CMakeLists.txt` pins as `CPPINTEROP_GIT_TAG` — so no sibling checkout is
-needed. To build a local CppInterOp instead (the Bazel equivalent of CMake's
+CppInterOp comes from the pinned archive in `MODULE.bazel`, so no sibling
+checkout is needed. Unlike the CMake build, which follows CppInterOp's main
+branch, it stays at that commit until CppInterOp carries the Bazel module
+rename that `MODULE.bazel` patches in. To build a local CppInterOp instead (the Bazel equivalent of CMake's
 `CPPINTEROP_SOURCE_DIR`), swap the `archive_override` for the commented
 `local_path_override` next to it.
 

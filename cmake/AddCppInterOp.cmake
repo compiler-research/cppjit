@@ -100,8 +100,8 @@ function(cppjit_add_cppinterop)
         if(LLVM_VERSION_MAJOR LESS CPPJIT_LLVM_VERSION_MIN OR
            LLVM_VERSION_MAJOR GREATER CPPJIT_LLVM_VERSION_MAX)
             message(FATAL_ERROR
-                "LLVM ${LLVM_VERSION} is unsupported: the currently supported "
-                "CppInterOp version (${CPPINTEROP_GIT_TAG}) only supports LLVM "
+                "LLVM ${LLVM_VERSION} is unsupported: CppInterOp "
+                "${CPPINTEROP_GIT_TAG} only supports LLVM "
                 "${CPPJIT_LLVM_VERSION_MIN}-${CPPJIT_LLVM_VERSION_MAX}")
         endif()
 
@@ -168,9 +168,14 @@ function(cppjit_add_cppinterop)
             list(APPEND _args -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER})
         endif()
 
+        # A branch is fetched when the build tree is configured, not on every
+        # build: `cmake --build <build> --target CppInterOp-update` fetches it
+        # again.
         set(_source_args
             GIT_REPOSITORY ${CPPINTEROP_GIT_REPOSITORY}
             GIT_TAG        ${CPPINTEROP_GIT_TAG}
+            UPDATE_DISCONNECTED ON
+            STEP_TARGETS   update
         )
         set(_log_args
             LOG_DOWNLOAD   ON
@@ -181,7 +186,7 @@ function(cppjit_add_cppinterop)
         )
         if(CPPINTEROP_SOURCE_DIR)
             message(STATUS "CppInterOp: building from local source at ${CPPINTEROP_SOURCE_DIR} "
-                           "over the currently supported version ${CPPINTEROP_GIT_TAG}")
+                           "instead of ${CPPINTEROP_GIT_TAG}")
             # BUILD_ALWAYS recompiles uncommitted edits and refreshes the installed
             # libclangCppInterOp on every build; the sub-build keeps this incremental.
             set(_source_args

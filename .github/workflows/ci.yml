@@ -73,7 +73,7 @@ jobs:
           os: ubuntu-24.04
       - name: Prepare a CppInterOp for the override flows
         run: |
-          pin=$(sed -n 's/.*CPPINTEROP_GIT_TAG "\([0-9a-f]*\)".*/\1/p' CMakeLists.txt)
+          pin=$(sed -n 's/.*CPPINTEROP_GIT_TAG "\([^"]*\)".*/\1/p' CMakeLists.txt)
           git clone https://github.com/compiler-research/CppInterOp.git "$RUNNER_TEMP/cppinterop"
           git -C "$RUNNER_TEMP/cppinterop" checkout "$pin"
           # Configure only, so CppInterOp_DIR resolves to a package config.

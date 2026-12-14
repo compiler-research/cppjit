@@ -11,11 +11,10 @@ local_path_override(
 
 bazel_dep(name = "cppinterop", version = "0.1.0")
 
-# Fetch the same CppInterOp commit the CMake build pins (CPPINTEROP_GIT_TAG in
-# CMakeLists.txt), so both builds compile the same backend sources and no
-# sibling checkout is needed. Keep the two pins in step. Exception: the CMake
-# pin predates the Bazel fix for the generated BakedArgs.h (CppInterOp #1162),
-# so this pin is that commit until the CMake pin catches up.
+# The CMake build follows CppInterOp's main branch; this one stays pinned,
+# because the patch below is written against this commit and Bazel needs a
+# checksum. It can follow main once CppInterOp's own Bazel module carries the
+# rename the patch makes.
 # The patch only renames the shared Bazel module (cppyy_bazel -> cppjit_bazel)
 # in the fetched tree; drop it once the pinned commit carries the rename.
 # To build a fork or a newer commit, swap urls/integrity/strip_prefix together.
