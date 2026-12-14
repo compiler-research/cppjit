@@ -44,8 +44,6 @@ jobs:
           - { os: ubuntu-24.04,     llvm: '22', flavor: cling,  flavor_version: cling-llvm22, py: '3.13', cxx: '20' }
     uses: compiler-research/ci-workflows/.github/workflows/cppjit.yml@main
     with:
-      # To track CppInterOp drift, add a cell with cppinterop-ref: main;
-      # red on it means the fork re-sync is due.
       # The reusable's cppjit-ref defaults to main; pin the triggering commit.
       cppjit-repo: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
       cppjit-ref: ${{ github.event.pull_request.head.sha || github.sha }}

@@ -11,7 +11,9 @@ include(GNUInstallDirs)
 # Perhaps this should permanently be OFF and users can build their own CppInterOp if they want to run the tests?
 option(CPPJIT_ENABLE_CPPINTEROP_TESTS "enable CppInterOp tests" OFF)
 set(CPPINTEROP_GIT_REPOSITORY "https://github.com/compiler-research/CppInterOp.git" CACHE STRING "")
-set(CPPINTEROP_GIT_TAG "a893a842d1cda9663793d4032f12dc8026cfaf88" CACHE STRING "")
+# cppjit follows CppInterOp's main branch. A change to both is a pair of PRs
+# from branches of the same name, which CI builds together.
+set(CPPINTEROP_GIT_TAG "main" CACHE STRING "")
 set(CPPINTEROP_SOURCE_DIR "" CACHE PATH
     "Override default CppInterOp built by ExternalProject_Add, with a path to local CppInterOp source")
 
