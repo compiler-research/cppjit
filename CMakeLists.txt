@@ -10,6 +10,8 @@ include(GNUInstallDirs)
 # This option won't make a lot of sense since we only ship the shared library in site-packages
 # Perhaps this should permanently be OFF and users can build their own CppInterOp if they want to run the tests?
 option(CPPJIT_ENABLE_CPPINTEROP_TESTS "enable CppInterOp tests" OFF)
+# Temporary pin to the overload-resolution development branch so CI builds
+# and tests it. Returns to a pinned commit once that branch lands.
 set(CPPINTEROP_GIT_REPOSITORY "https://github.com/compiler-research/CppInterOp.git" CACHE STRING "")
 # cppjit follows CppInterOp's main branch. A change to both is a pair of PRs
 # from branches of the same name, which CI builds together.
