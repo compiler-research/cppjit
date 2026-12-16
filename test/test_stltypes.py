@@ -9,7 +9,6 @@ from support import (
     IS_LINUX_ARM,
     IS_MAC,
     IS_MAC_ARM,
-    IS_MAC_X86,
     IS_VALGRIND,
     ispypy,
     maxvalue,
@@ -2282,7 +2281,7 @@ class TestSTLEXCEPTION:
         except cppjit.gbl.YourError as e:
             assert e.what() == "Oops"
 
-    @mark.xfail(condition=IS_MAC_ARM or IS_MAC_X86, reason="Fails with OS X")
+    @mark.xfail(condition=IS_MAC, reason="Fails with OS X")
     def test03_memory(self):
         """Memory handling of C++ c// helper for exception base class testing"""
 
