@@ -2424,8 +2424,12 @@ class TestSTLSPAN:
         import array
 
         import cppjit
-        import numpy as np
         import pytest
+
+        try:
+            import numpy as np
+        except ImportError:  # the numpy cases are skipped, the others still run
+            np = None
 
         cppjit.cppdef("""
         #include <span>
@@ -2458,9 +2462,10 @@ class TestSTLSPAN:
         assert cppjit.gbl.sum_span_const["double"](s) == expected
 
         # 2) NumPy array
-        np_arr = np.array(data, dtype=np.float64)
-        assert cppjit.gbl.sum_span["double"](np_arr) == expected
-        assert cppjit.gbl.sum_span_const["double"](np_arr) == expected
+        if np is not None:
+            np_arr = np.array(data, dtype=np.float64)
+            assert cppjit.gbl.sum_span["double"](np_arr) == expected
+            assert cppjit.gbl.sum_span_const["double"](np_arr) == expected
 
         # 3) array.array
         arr = array.array("d", data)
@@ -2468,9 +2473,10 @@ class TestSTLSPAN:
         assert cppjit.gbl.sum_span_const["double"](arr) == expected
 
         # 4) Type mismatch → should raise TypeError
-        np_double = np.array([1.0, 2.0, 3.0], dtype=np.float32)
-        with pytest.raises(TypeError):
-            cppjit.gbl.sum_span["double"](np_double)
+        if np is not None:
+            np_double = np.array([1.0, 2.0, 3.0], dtype=np.float32)
+            with pytest.raises(TypeError):
+                cppjit.gbl.sum_span["double"](np_double)
 
         # 5) std::vector implicit conversion
         v2 = cppjit.gbl.std.vector["double"](data)
@@ -2478,7 +2484,8 @@ class TestSTLSPAN:
         assert cppjit.gbl.sum_span_const["double"](v2) == expected
 
         # 6) const span behaves the same (already checked above, but explicit case)
-        assert cppjit.gbl.sum_span_const["double"](np_arr) == expected
+        if np is not None:
+            assert cppjit.gbl.sum_span_const["double"](np_arr) == expected
 
 
 class TestSTLANY:
