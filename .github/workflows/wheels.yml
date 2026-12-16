@@ -42,7 +42,6 @@ jobs:
           - { os: ubuntu-24.04,     label: manylinux-x86_64,  arch: x86_64 }
           - { os: ubuntu-24.04-arm, label: manylinux-aarch64, arch: aarch64 }
           - { os: macos-26,         label: macosx-arm64,      arch: arm64 }
-          - { os: macos-26-intel,   label: macosx-x86_64,     arch: x86_64 }
     runs-on: ${{ matrix.os }}
 
     steps:
