@@ -130,7 +130,7 @@ cc_library(
         # own directory. The fallback prefix is the runfiles path of this repo's
         # python/ dir, which is where the solib and the staged tree land.
         "-DCPPINTEROP_INSTALL_PREFIX='\"python/cppjit\"'",
-        "-DCPPINTEROP_LIBRARY='\"interop/lib/libclangCppInterOp.so\"'",
+        "-DCPPINTEROP_LIBRARY='\"interop/lib/libCppInterOp.so\"'",
         "-DCPPINTEROP_INCLUDE_DIR='\"interop/include\"'",
         "-DCPPJIT_CLANG_MAJOR='\"" + LLVM_MAJOR + "\"'",
         "-DCPPJIT_CLANG_INCLUDE_DIR='\"interop/lib/clang/" + LLVM_MAJOR + "\"'",
@@ -249,7 +249,7 @@ filegroup(
 
 # The cppjit package: pure Python plus the runtime libs staged at their
 # wheel-layout spots, so anything depending on it gets libcppjit.so +
-# libclangCppInterOp.so + the headers in its runfiles.
+# libCppInterOp.so + the headers in its runfiles.
 py_library(
     name = "lib",
     srcs = glob(["python/cppjit/**/*.py"]),

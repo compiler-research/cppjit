@@ -4,7 +4,7 @@ index dd26bb5..f64dd0b 100644
 +++ b/BUILD.bazel
 @@ -1,18 +1,18 @@
  """Experimental Bazel build for CppInterOp. CMake is the supported build;
- this translates the CMake recipe to build libclangCppInterOp against a local
+ this translates the CMake recipe to build libCppInterOp against a local
 -LLVM tree (selected via the LLVM_DIR env var, see @cppyy_bazel//:llvm.bzl)."""
 +LLVM tree (selected via the LLVM_DIR env var, see @cppjit_bazel//:llvm.bzl)."""
  
@@ -21,7 +21,7 @@ index dd26bb5..f64dd0b 100644
      "cppinterop_tblgen_inc_files",
  )
  
- # libclangCppInterOp is a sanitizer boundary: it's dlopen'd by a (possibly
+ # libCppInterOp is a sanitizer boundary: it's dlopen'd by a (possibly
  # non-instrumented) host interpreter and works directly with the non-sanitized
  # LLVM/clang libraries, so an asan/ubsan-instrumented build would die on
 diff --git a/MODULE.bazel b/MODULE.bazel

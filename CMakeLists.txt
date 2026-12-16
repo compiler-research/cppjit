@@ -65,7 +65,7 @@ set(INTEROP_SOURCES
 )
 
 add_library(cppjit SHARED ${CPYRT_SOURCES} ${INTEROP_SOURCES})
-if(TARGET CppInterOp)
+if(CPPJIT_INTEROP_BUNDLED)
     add_dependencies(cppjit CppInterOp)
 endif()
 
@@ -142,7 +142,7 @@ endif()
 # An external CppInterOp is consumed in place and nothing of it ships;
 # the bundled one installs with the builtin headers of the build clang,
 # laid out as a headers-only resource dir (only include/ ships).
-if(TARGET CppInterOp)
+if(CPPJIT_INTEROP_BUNDLED)
     install(DIRECTORY "${CPPINTEROP_STAGE_DIR}/lib/"
         DESTINATION cppjit/interop/lib
     )

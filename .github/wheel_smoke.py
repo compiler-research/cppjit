@@ -1,5 +1,5 @@
 """Wheel smoke test, run from a clean venv by cibuildwheel's test step:
-libcppjit.so must locate libclangCppInterOp relative to its own path (the
+libcppjit.so must locate libCppInterOp relative to its own path (the
 build tree is gone by test time), and the template instantiation plus the
 header check prove the shipped include tree."""
 
