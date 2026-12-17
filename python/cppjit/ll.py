@@ -6,14 +6,6 @@ import warnings
 
 import cppjit
 
-try:
-    import __pypy__
-
-    del __pypy__
-    ispypy = True
-except ImportError:
-    ispypy = False
-
 __all__ = [
     "argv",
     "argc",
@@ -167,48 +159,19 @@ array_new = ArraySizer(cppjit.gbl.__cppjit_internal.cppjit_array_new)
 array_delete = cppjit.gbl.__cppjit_internal.cppjit_array_delete
 
 # signals as exceptions
-if not ispypy:
-    FatalError = cppjit._backend.FatalError
-    BusError = cppjit._backend.BusError
-    SegmentationViolation = cppjit._backend.SegmentationViolation
-    IllegalInstruction = cppjit._backend.IllegalInstruction
-    AbortSignal = cppjit._backend.AbortSignal
-
-    class signals_as_exception:
-        def __enter__(self):
-            cppjit._backend.SetGlobalSignalPolicy(1)
-
-        def __exit__(self, type, value, traceback):
-            cppjit._backend.SetGlobalSignalPolicy(0)
-
-    set_signals_as_exception = cppjit._backend.SetGlobalSignalPolicy
-
-else:
-
-    class FatalError(Exception):
-        pass
-
-    class BusError(FatalError):
-        pass
-
-    class SegmentationViolation(FatalError):
-        pass
-
-    class IllegalInstruction(FatalError):
-        pass
-
-    class AbortSignal(FatalError):
-        pass
-
-    class signals_as_exception:
-        def __enter__(self):
-            pass  # not yet implemented
-
-        def __exit__(self, type, value, traceback):
-            pass  # not yet implemented
-
-    def set_signals_as_exception(seton):
-        return False
+FatalError = cppjit._backend.FatalError
+BusError = cppjit._backend.BusError
+SegmentationViolation = cppjit._backend.SegmentationViolation
+IllegalInstruction = cppjit._backend.IllegalInstruction
+AbortSignal = cppjit._backend.AbortSignal
 
 
-del ispypy
+class signals_as_exception:
+    def __enter__(self):
+        cppjit._backend.SetGlobalSignalPolicy(1)
+
+    def __exit__(self, type, value, traceback):
+        cppjit._backend.SetGlobalSignalPolicy(0)
+
+
+set_signals_as_exception = cppjit._backend.SetGlobalSignalPolicy
