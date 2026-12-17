@@ -582,11 +582,16 @@ static PyObject* tpp_vectorcall(TemplateProxy* pytmpl, PyObject* const* args,
     }
 
     if (ol != nullptr) {
+      // the hashing may collide, so the overload is told that it was selected
+      // by memoization and lets its converters verify the arguments
       if (!pytmpl->fSelf || pytmpl->fSelf == Py_None) {
+        ol->fFlags |= CallContext::kMemoized;
         result = cpyrt_tp_call((PyObject*)ol, args, nargsf, kwds);
+        ol->fFlags &= ~CallContext::kMemoized;
       } else {
         pymeth = CPPOverload_Type.tp_descr_get((PyObject*)ol, pytmpl->fSelf,
                                                (PyObject*)&CPPOverload_Type);
+        ((CPPOverload*)pymeth)->fFlags |= CallContext::kMemoized;
         result = cpyrt_tp_call(pymeth, args, nargsf, kwds);
         Py_DECREF(pymeth);
         pymeth = nullptr;
