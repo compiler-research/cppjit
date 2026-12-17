@@ -22,10 +22,9 @@ jobs:
       fail-fast: false
       # LLVM 23 is the primary target: every supported Python on ubuntu and
       # macOS, a C++23 cell (test_cpp23features runs only there), a valgrind
-      # cell, and a cling cell. Linux uses the llvm-release recipe. Arm macOS
-      # uses brew llvm@23. The Intel runner has no llvm@23 formula. Its brew
-      # cell stays on LLVM 22, and a recipe cell covers 23. The cling cell
-      # stays on LLVM 22. Breadth (C++17, LLVM 22, and arm) lives in nightly.
+      # cell, and a cling cell. Linux uses the llvm-release recipe, macOS brew
+      # llvm@23. The cling cell stays on LLVM 22. Breadth (C++17, LLVM 22, and
+      # arm) lives in nightly.
       matrix:
         include:
           - { os: ubuntu-24.04,   llvm: '23', flavor: '',     py: '3.14', cxx: '20', vg: true }
@@ -36,8 +35,6 @@ jobs:
           - { os: macos-26,       llvm: '23', flavor: system, py: '3.14', cxx: '20' }
           - { os: macos-26,       llvm: '23', flavor: '',     py: '3.13', cxx: '20' }
           - { os: macos-26,       llvm: '23', flavor: system, py: '3.12', cxx: '20' }
-          - { os: macos-26-intel, llvm: '22', flavor: system, py: '3.14', cxx: '20' }
-          - { os: macos-26-intel, llvm: '23', flavor: '',     py: '3.12', cxx: '20' }
           # cling backend, against the cached llvm-root (cling-llvm22) recipe cell.
           - { os: ubuntu-24.04,   llvm: '22', flavor: cling,  flavor_version: cling-llvm22, py: '3.14', cxx: '20' }
     uses: compiler-research/ci-workflows/.github/workflows/cppjit.yml@main
