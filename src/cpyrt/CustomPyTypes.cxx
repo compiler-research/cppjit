@@ -109,32 +109,19 @@ PyTypeObject TypedefPointerToClass_Type = {
     CPYRT_PYTYPE_TAIL};
 
 //= instancemethod object with a more efficient call function ================
-static PyMethodObject* free_list;
-static int numfree = 0;
-#ifndef PyMethod_MAXFREELIST
-#define PyMethod_MAXFREELIST 256
-#endif
-
-//-----------------------------------------------------------------------------
 PyObject* CustomInstanceMethod_New(PyObject* func, PyObject* self, PyObject*) {
   // from instancemethod, but with custom type (at issue is that instancemethod
   // is not meant to be derived from)
-  PyMethodObject* im;
   if (!PyCallable_Check(func)) {
     PyErr_Format(PyExc_SystemError, "%s:%d: bad argument to internal function",
                  __FILE__, __LINE__);
     return nullptr;
   }
 
-  im = free_list;
-  if (im != nullptr) {
-    free_list = (PyMethodObject*)(im->im_self);
-    (void)PyObject_INIT(im, &CustomInstanceMethod_Type);
-  } else {
-    im = PyObject_GC_New(PyMethodObject, &CustomInstanceMethod_Type);
-    if (im == nullptr)
-      return nullptr;
-  }
+  PyMethodObject* im =
+      PyObject_GC_New(PyMethodObject, &CustomInstanceMethod_Type);
+  if (im == nullptr)
+    return nullptr;
 
   im->im_weakreflist = nullptr;
   Py_INCREF(func);
@@ -156,14 +143,7 @@ static void im_dealloc(PyMethodObject* im) {
 
   Py_DECREF(im->im_func);
   Py_XDECREF(im->im_self);
-
-  if (numfree < PyMethod_MAXFREELIST) {
-    im->im_self = (PyObject*)free_list;
-    free_list = im;
-    numfree++;
-  } else {
-    PyObject_GC_Del(im);
-  }
+  PyObject_GC_Del(im);
 }
 
 //-----------------------------------------------------------------------------
