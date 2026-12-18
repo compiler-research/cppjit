@@ -2976,6 +2976,29 @@ class TestDATATYPES:
                 np.array([1 + 2j, 3 + 4j], dtype=np.complex128),
             )
 
+    def test59_instance_array_iterator_not_gc_tracked(self):
+        """The iterator over objects of unknown count is not a GC object"""
+
+        import gc
+
+        import cppjit
+
+        cppjit.cppdef("""
+        namespace ArrayOfStructGC {
+        union Holder {
+            ArrayOfStruct::Foo fArr[];   // clang only: no count
+            int fBuf;
+        };
+        }""")
+
+        # It refers to no Python object, so it cannot be part of a cycle.
+        holder = cppjit.gbl.ArrayOfStructGC.Holder()
+        arr = holder.fArr
+        assert type(arr).__name__ == "instancearrayiter"
+        assert not gc.is_tracked(arr)
+        arr.size = 1
+        assert [type(f) for f in arr] == [cppjit.gbl.ArrayOfStruct.Foo]
+
 
 class TestANONENUM:
     def test01_anonymous_enum_repeated_access(self):
