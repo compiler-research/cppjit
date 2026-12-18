@@ -28,7 +28,7 @@ dicts = $(addprefix cpp/,$(addsuffix Dict$(soext),$(dictnames)))
 all : $(dicts)
 
 PYTHON ?= python3
-cppflags= -std=c++17 -O3 -fPIC -I$(shell $(PYTHON) -c 'import sysconfig as sc; print(sc.get_config_var("INCLUDEPY"))') -Wno-register
+cppflags= -std=c++17 -O3 -fPIC -I$(shell $(PYTHON) -c 'import sysconfig as sc; print(sc.get_path("include"))') -Wno-register
 
 PLATFORM := $(shell uname -s)
 ifeq ($(PLATFORM),Darwin)

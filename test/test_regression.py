@@ -118,7 +118,8 @@ class TestREGRESSION:
 
         import cppjit
 
-        cppjit.add_include_path(sc.get_config_var("INCLUDEPY"))
+        # INCLUDEPY is where Python was built; get_path follows a moved install.
+        cppjit.add_include_path(sc.get_path("include"))
         if sys.hexversion < 0x3000000:
             cppjit.cppdef("#undef _POSIX_C_SOURCE")
             cppjit.cppdef("#undef _XOPEN_SOURCE")

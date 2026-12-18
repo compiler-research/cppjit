@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build-test:
-    name: ${{ matrix.host || matrix.os }}${{ matrix.runs-on && '/self-hosted' || '' }}/llvm${{ matrix.llvm }}/py${{ matrix.py }}/c++${{ matrix.cxx }}${{ matrix.vg && '/vg' || '' }}${{ matrix.flavor == 'cling' && '/cling' || '' }}
+    name: ${{ matrix.host || matrix.os }}${{ matrix.runs-on && '/self-hosted' || '' }}/llvm${{ matrix.llvm }}/py${{ matrix.py }}/c++${{ matrix.cxx }}${{ matrix.vg && '/vg' || '' }}${{ matrix.dbg && '/dbg' || '' }}${{ matrix.flavor == 'cling' && '/cling' || '' }}
     strategy:
       fail-fast: false
       # LLVM 23 is the primary target: every supported Python on ubuntu and
@@ -32,6 +32,8 @@ jobs:
           - { os: ubuntu-24.04,   llvm: '23', flavor: '',     py: '3.14', cxx: '23' }
           - { os: ubuntu-24.04,   llvm: '23', flavor: '',     py: '3.13', cxx: '20' }
           - { os: ubuntu-24.04,   llvm: '23', flavor: '',     py: '3.12', cxx: '20' }
+          # The cpython-debug recipe, with asserts on: catches misuse of the C API.
+          - { os: ubuntu-24.04,   llvm: '23', flavor: '',     py: '3.14.3', cxx: '20', dbg: true }
           - { os: macos-26,       llvm: '23', flavor: system, py: '3.14', cxx: '20', runs-on: '["self-hosted", "macOS", "ARM64"]', host: macos-27 }
           - { os: macos-26,       llvm: '23', flavor: '',     py: '3.13', cxx: '20', runs-on: '["self-hosted", "macOS", "ARM64"]', host: macos-27 }
           - { os: macos-26,       llvm: '23', flavor: system, py: '3.12', cxx: '20', runs-on: '["self-hosted", "macOS", "ARM64"]', host: macos-27 }
@@ -51,7 +53,9 @@ jobs:
       python-version: ${{ matrix.py }}
       cxx-standard: ${{ matrix.cxx }}
       valgrind: ${{ matrix.vg || false }}
-      run-xfail-crashing-tests: true
+      debug-python: ${{ matrix.dbg || false }}
+      # The crash sweep only reports; the debug cell is there to gate.
+      run-xfail-crashing-tests: ${{ !matrix.dbg }}
 
   # Each developer flow -- the pinned default and the CPPINTEROP_SOURCE_DIR and
   # CppInterOp_DIR overrides -- must configure a persistent build directory
