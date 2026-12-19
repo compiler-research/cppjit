@@ -1386,7 +1386,11 @@ Py_ssize_t cpyrt::Utility::GetBuffer(PyObject* pyobject, char tc, int size,
 
     // get the buffer
     Py_buffer bufinfo;
-    (*(bufprocs->bf_getbuffer))(pyobject, &bufinfo, PyBUF_WRITABLE);
+    if ((*(bufprocs->bf_getbuffer))(pyobject, &bufinfo, PyBUF_WRITABLE) != 0) {
+      // bufinfo is not filled in, so there is nothing to release
+      PyErr_Clear();
+      return 0;
+    }
     buf = (char*)bufinfo.buf;
     Py_ssize_t buflen = bufinfo.len;
     PyBuffer_Release(&bufinfo);
