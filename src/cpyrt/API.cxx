@@ -43,14 +43,16 @@ static bool Initialize() {
   if (!Py_IsInitialized())
     return false;
 
-  // Importing the extension module is what runs the cpyrt initialization
-  // that sets gThisModule.
-  if (!cpyrt::gThisModule) {
-    PyObject* cppjitmod = PyImport_ImportModule("cppjit");
-    if (!cppjitmod)
-      return false;
-    Py_DECREF(cppjitmod);
-  }
+  // The interpreter starts on first use, not on import: start it, which also
+  // loads the extension module that sets gThisModule.
+  PyObject* cppjitmod = PyImport_ImportModule("cppjit");
+  if (!cppjitmod)
+    return false;
+  PyObject* res = PyObject_CallMethod(cppjitmod, "_ensure", nullptr);
+  Py_DECREF(cppjitmod);
+  if (!res)
+    return false;
+  Py_DECREF(res);
 
   // declare success ...
   isInitialized = true;
