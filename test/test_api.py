@@ -1,3 +1,7 @@
+import os
+import subprocess
+import sys
+
 from pytest import mark, skip
 from support import IS_LINUX_ARM, IS_MAC, ispypy
 
@@ -219,3 +223,20 @@ class TestAPI:
         assert Sequence_Check(tuple())
         assert Sequence_Check(cppjit.gbl.std.vector[ns.MyClass]())
         assert not Sequence_Check(cppjit.gbl.std.list[ns.MyClass]())
+
+    def test07_entry_before_first_use(self):
+        """C++ API entry before the interpreter started"""
+
+        # as_std_any enters through Instance_FromVoidPtr, in a fresh process,
+        # with <any> included at startup instead of from Python
+        code = (
+            "import cppjit\n"
+            "from cppjit import libcppjit\n"
+            "assert not cppjit._initialized\n"
+            "a = libcppjit.as_std_any(42)\n"
+            "assert type(a).__cpp_name__ == 'std::any'\n"
+        )
+        env = dict(os.environ)
+        args = env.get("CPPINTEROP_EXTRA_INTERPRETER_ARGS", "")
+        env["CPPINTEROP_EXTRA_INTERPRETER_ARGS"] = args + " -include any"
+        subprocess.run([sys.executable, "-c", code], env=env, check=True)
