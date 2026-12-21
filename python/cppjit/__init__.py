@@ -75,7 +75,11 @@ from ._version import __version__ as __version__
 if _ispypy:
     raise ImportError("cppjit requires CPython; PyPy is not supported")
 from . import _cpython_cppjit
-from ._cpython_cppjit import _begin_capture_stderr, _end_capture_stderr
+from ._cpython_cppjit import (
+    _begin_capture_stderr,
+    _end_capture_stderr,
+    _error_message,
+)
 
 # - lazy interpreter ----------------------------------------------------------
 # The interpreter starts on first use, so that set_cxx_standard() can run first.
@@ -279,11 +283,37 @@ def macro(cppm):
     raise ValueError("Failed to evaluate macro %s", cppm)
 
 
+def _pythonize_reason(klass, name):
+    """Reason == reason, which in C++ is a template over the kinds: cppyy
+    reuses the instance for the first kind for all, so check the kind with
+    reasonAs[K](). On detail::ReasonView, what reason() of a Result with an
+    Error returns, and the base of Reason, which inherits it."""
+    if not name.startswith("ReasonView<"):
+        return
+
+    def __eq__(self, other):
+        try:
+            why = self.reasonAs[type(other)]()
+        except TypeError:  # not a reason, or not even a C++ enum
+            return NotImplemented
+        return bool(why) and int(why.__deref__()) == int(other)
+
+    def __ne__(self, other):
+        eq = __eq__(self, other)
+        return eq if eq is NotImplemented else not eq
+
+    klass.__eq__ = __eq__
+    klass.__ne__ = __ne__
+
+
 def load_library(name):
     """Explicitly load a shared library."""
-    reason = gbl.std.string()
-    result = gbl.Cpp.LoadLibrary(name, True, reason)
-    if result == False:  # noqa: E712
+    result = gbl.Cpp.LoadLibrary(name, True)
+    if not result.ok():
+        if result.reason() == gbl.Cpp.LookupError.NotFound:
+            reason = "%s: library not found" % name
+        else:
+            reason = _error_message(result)
         raise RuntimeError('Could not load library "%s": %s' % (name, reason))
 
     return True
@@ -521,6 +551,8 @@ def _ensure():
             py.add_pythonization(_standard_pythonizations, "std")
         # TODO: PyPy still has the old-style pythonizations, which require the
         # full class name (not possible for std::tuple ...)
+        # cppjit refuses PyPy at import, so this one needs no PyPy branch.
+        py.add_pythonization(_pythonize_reason, "cppinterop_result::detail")
 
         _install_smartptr_makers()
         _setup_include_paths()

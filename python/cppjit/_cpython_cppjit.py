@@ -15,6 +15,7 @@ __all__ = [
     "_backend",
     "_begin_capture_stderr",
     "_end_capture_stderr",
+    "_error_message",
 ]
 
 
@@ -157,6 +158,12 @@ def _load_backend(std):
     default = _backend.default
 
 
+def _error_message(result):
+    """The message of the error of a CppInterOp Result, as a str."""
+    msg = result.message()
+    return msg.decode(errors="replace") if isinstance(msg, bytes) else str(msg)
+
+
 # - add to the dynamic path as needed -----------------------------------------
 import os  # noqa: E402
 
@@ -201,8 +208,10 @@ def load_reflection_info(name):
         header = name[:-7] + ".h"
         Cpp.Declare('#include "' + header + '"', False)
 
-    if result == False:  # noqa: E712
-        raise RuntimeError('Could not load library "%s"' % (name))
+    if not result.ok():
+        raise RuntimeError(
+            'Could not load library "%s": %s' % (name, _error_message(result))
+        )
 
     return True
 

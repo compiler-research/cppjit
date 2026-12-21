@@ -2855,8 +2855,10 @@ static void* PyFunction_AsCPointer(PyObject* pyobject,
     if (pytmpl->fTemplateArgs)
       fullname += PyUnicode_AsUTF8(pytmpl->fTemplateArgs);
     interop::TCppScope_t scope = ((CPPClass*)pytmpl->fTI->fPyClass)->fCppType;
+    // Without a match there is no C pointer; see the FIXME below.
     interop::TCppMethod_t cppmeth =
-        interop::GetMethodTemplate(scope, fullname, true_signature);
+        interop::GetMethodTemplate(scope, fullname, true_signature)
+            .value_or(nullptr);
     if (cppmeth) {
       void* fptr = (void*)interop::GetFunctionAddress(cppmeth, false);
       if (fptr)
