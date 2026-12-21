@@ -1483,6 +1483,49 @@ class TestTEMPLATES:
         )
         assert cppjit.gbl.ComplexTmpl.width(1 + 2j) == 16
 
+    def test43_instantiation_error_says_why(self):
+        """a class template that does not instantiate raises Clang's reason"""
+
+        import cppjit
+
+        cppjit.cppdef(
+            "namespace insterr { template <class T> struct Bad {"
+            " typename T::type x; }; }"
+        )
+
+        with raises(TypeError) as e:
+            cppjit.gbl.insterr.Bad[int]
+        assert "has no members" in str(e.value)
+
+    def test44_overload_error_says_why(self):
+        """a template call that fits no candidate raises each reason"""
+
+        import cppjit
+
+        cppjit.cppdef(
+            "namespace ovlerr { template <class T> int same(T, T) { return 0; } }"
+        )
+
+        with raises(TypeError) as e:
+            cppjit.gbl.ovlerr.same(1, 2.5)
+        assert 'Failed to instantiate "same(int,double)"' in str(e.value)
+        assert "conflicting deductions for T" in str(e.value)
+
+    def test45_explicit_overload_error_says_why(self):
+        """__overload__ of a template that no candidate fits raises each reason"""
+
+        import cppjit
+
+        cppjit.cppdef(
+            "namespace ovlerr2 { template <class T> int same(T, T) { return 0; } }"
+        )
+
+        # T = void, which gives a function parameter of type void
+        with raises(TypeError) as e:
+            cppjit.gbl.ovlerr2.same.__overload__("int, int", "void")
+        assert str(e.value).startswith('no overload of "same" matches: ')
+        assert "argument may not have 'void' type" in str(e.value)
+
 
 @mark.skipif((IS_MAC and IS_CLING), reason="setup class fails with OS X cling")
 class TestTEMPLATED_TYPEDEFS:
