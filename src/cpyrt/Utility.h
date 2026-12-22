@@ -27,13 +27,12 @@ bool AddToClass(PyObject* pyclass, const char* label, const char* func);
 bool AddToClass(PyObject* pyclass, const char* label, PyCallable* pyfunc);
 
 // helpers for dynamically constructing operators
+PyCallable* FindOperator(interop::TCppType_t lhs, interop::TCppType_t rhs,
+                         const char* op, bool reverse = false);
 PyCallable* FindUnaryOperator(PyObject* pyclass, const char* op);
-PyCallable*
-FindBinaryOperator(PyObject* left, PyObject* right, const char* op,
-                   interop::TCppScope_t scope = interop::TCppScope_t{});
-PyCallable* FindBinaryOperator(
-    const std::string& lcname, const std::string& rcname, const char* op,
-    interop::TCppScope_t scope = interop::TCppScope_t{}, bool reverse = false);
+PyCallable* FindBinaryOperator(PyObject* left, PyObject* right, const char* op);
+// op is Py_EQ or Py_NE.
+PyCallable* FindJITComparison(PyObject* left, PyObject* right, int op);
 
 // helper for template classes and methods
 enum ArgPreference { kNone, kPointer, kReference, kValue };

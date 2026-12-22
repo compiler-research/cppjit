@@ -2,6 +2,7 @@
 #include "cpyrt.h"
 
 using namespace cppjit;
+#include "CPPEnum.h"
 #include "CPPExcInstance.h"
 #include "CPPInstance.h"
 #include "CPPOverload.h"
@@ -338,15 +339,6 @@ GetCppInstance(PyObject* pyobject,
 }
 
 //- custom helpers to check ranges -------------------------------------------
-static inline bool IsCPPEnumInstance(PyObject* pyobject) {
-  // cppjit enums are int subclasses created with __underlying on the class
-  if (!PyLong_Check(pyobject) || PyLong_CheckExact(pyobject) ||
-      PyBool_Check(pyobject))
-    return false;
-  return PyObject_HasAttr((PyObject*)Py_TYPE(pyobject),
-                          cppjit::cpyrt::PyStrings::gUnderlying);
-}
-
 // bools and enum instances match integer parameters in the implicit round
 // only; a nested call under kNoImplicit is that round (an implicit
 // construction from the argument), so enum instances pass there

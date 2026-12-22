@@ -2,6 +2,7 @@
 #include "cpyrt.h"
 
 using namespace cppjit;
+#include "CPPFunction.h"
 #include "CPPInstance.h"
 #include "CPPOverload.h"
 #include "CPPScope.h"
@@ -9,7 +10,6 @@ using namespace cppjit;
 #include "MemoryRegulator.h"
 #include "ProxyWrappers.h"
 #include "PyStrings.h"
-#include "TypeManip.h"
 #include "Utility.h"
 #include "cppjit_interop.h"
 
@@ -514,17 +514,25 @@ static inline PyObject* eqneq_binop(CPPClass* klass, PyObject* self,
       flipit = true;
   }
   if (!binop) {
-    const char* cppop = op == Py_EQ ? "==" : "!=";
-    PyCallable* pyfunc = FindBinaryOperator(self, obj, cppop);
+    // As with the cached operators, the complementary operator is used
+    // negated if there is no operator for op.
+    bool eq = op == Py_EQ;
+    PyCallable* pyfunc = FindBinaryOperator(self, obj, eq ? "==" : "!=");
+    if (!pyfunc) {
+      pyfunc = FindBinaryOperator(self, obj, eq ? "!=" : "==");
+      flipit = pyfunc != nullptr;
+    }
+    if (!pyfunc)
+      pyfunc = FindJITComparison(self, obj, op);
     if (pyfunc)
-      binop = (PyObject*)CPPOverload_New(cppop, pyfunc);
+      binop = (PyObject*)CPPOverload_New(eq != flipit ? "==" : "!=", pyfunc);
     else {
       Py_INCREF(Py_None);
       binop = Py_None;
     }
     // sets the operator to Py_None if not found, indicating that search was
     // done
-    if (op == Py_EQ)
+    if (eq != flipit)
       klass->fOperators->fEq = binop;
     else
       klass->fOperators->fNe = binop;
@@ -831,15 +839,25 @@ static PyObject* op_str(CPPInstance* self) {
         continue;
 
       else if (pyname == (PyObject*)0x01) {
-        // normal lookup failed; attempt lazy install of global
-        // operator<<(ostream&, type&)
-        std::string rcname = Utility::ClassName((PyObject*)self);
-        interop::TCppScope_t rnsID =
-            interop::GetScope(TypeManip::extract_namespace(rcname));
-        PyCallable* pyfunc =
-            Utility::FindBinaryOperator("std::ostream", rcname, "<<", rnsID);
-        if (!pyfunc)
+        // normal lookup failed; attempt lazy install of
+        // operator<<(ostream&, type&). A member operator<< of std::ostream
+        // takes the object only through a conversion, so it is not one.
+        static interop::TCppType_t s_ostream;
+        if (!s_ostream)
+          s_ostream = interop::GetReferencedType(
+              interop::GetTypeFromScope(interop::GetUnderlyingScope(
+                  interop::GetNamed("ostream", interop::GetScope("std")))));
+        interop::TCppMethod_t meth = interop::LookupOperator(
+            "<<", s_ostream,
+            interop::GetReferencedType(interop::GetTypeFromScope(
+                ((CPPScope*)Py_TYPE((PyObject*)self))->fCppType)));
+        if (!meth)
           continue;
+        interop::TCppScope_t scope =
+            interop::GetParentScope(interop::TCppScope_t(meth.data));
+        if (interop::IsClass(scope))
+          continue;
+        PyCallable* pyfunc = new CPPFunction(scope, meth);
 
         Utility::AddToClass((PyObject*)Py_TYPE((PyObject*)self), "__lshiftc__",
                             pyfunc);

@@ -421,3 +421,226 @@ class TestOPERATORS:
         coll = ns.MCPCollection()
         with raises(AttributeError):
             coll.non_existing_method
+
+    def test18_inherited_comparison_operators(self):
+        """Comparison operators of a base class apply to derived classes"""
+
+        import cppjit
+
+        cppjit.cppdef(r"""\
+        namespace InheritedCompare {
+        struct EqBase {
+          int fData;
+          bool operator==(const EqBase& o) const { return fData == o.fData; }
+        };
+        struct EqDerived : EqBase { EqDerived(int d) { fData = d; } };
+
+        struct NeBase {
+          int fData;
+          bool operator!=(const NeBase& o) const { return fData != o.fData; }
+        };
+        struct NeDerived : NeBase { NeDerived(int d) { fData = d; } };
+
+        struct FreeBase { int fData; };
+        bool operator!=(const FreeBase& a, const FreeBase& b) { return a.fData != b.fData; }
+        struct FreeDerived : FreeBase { FreeDerived(int d) { fData = d; } };
+        }""")
+
+        ns = cppjit.gbl.InheritedCompare
+
+        assert ns.EqDerived(1) == ns.EqDerived(1)
+        assert ns.EqDerived(1) != ns.EqDerived(2)
+
+        assert ns.NeDerived(1) == ns.NeDerived(1)
+        assert ns.NeDerived(1) != ns.NeDerived(2)
+
+        assert ns.FreeDerived(1) == ns.FreeDerived(1)
+        assert ns.FreeDerived(1) != ns.FreeDerived(2)
+
+    def test19_argument_dependent_operators(self):
+        """Operators found through the namespaces of bases and template arguments"""
+
+        import cppjit
+
+        cppjit.cppdef(r"""\
+        namespace ADLBase {
+        struct Base { int fData; };
+        int operator+(const Base& a, const Base& b) { return 10 * a.fData + b.fData; }
+        int operator*(int a, const Base& b) { return 10 * a + b.fData; }
+        }
+        namespace ADLUser {
+        struct Derived : ADLBase::Base { Derived(int d) { fData = d; } };
+        template <class T> struct Holder { int fData; };
+        }
+        namespace ADLTag {
+        struct Tag {};
+        int operator-(const ADLUser::Holder<Tag>& a, const ADLUser::Holder<Tag>& b) {
+          return 10 * a.fData + b.fData;
+        }
+        }""")
+
+        ns = cppjit.gbl.ADLUser
+
+        assert ns.Derived(1) + ns.Derived(2) == 12
+        assert 3 * ns.Derived(4) == 34
+        # again, through the operator cached on the class
+        assert 3 * ns.Derived(4) == 34
+
+        h1 = ns.Holder[cppjit.gbl.ADLTag.Tag]()
+        h1.fData = 5
+        h2 = ns.Holder[cppjit.gbl.ADLTag.Tag]()
+        h2.fData = 6
+        assert h1 - h2 == 56
+
+    def test20_python_value_operands(self):
+        """Python values take part as the C++ types they convert to"""
+
+        import cppjit
+
+        cppjit.cppdef(r"""\
+        #include <complex>
+        #include <string>
+        namespace PyValueOps {
+        struct A { int fData = 1; };
+        int operator+(const A&, const std::string& s) { return 100 + (int)s.size(); }
+        int operator+(const std::string& s, const A&) { return 200 + (int)s.size(); }
+        int operator/(const A&, float) { return 300; }
+        int operator/(const A&, double) { return 301; }
+        int operator*(const A&, std::complex<double> c) { return 400 + (int)c.imag(); }
+        struct HF {
+          int fData;
+          HF(int d) : fData(d) {}
+          friend int operator+(int a, const HF& b) { return 10 * a + b.fData; }
+        };
+        struct ToDouble { operator double() const { return 0.1; } };
+        }""")
+
+        ns = cppjit.gbl.PyValueOps
+
+        assert ns.A() + "ab" == 102
+        assert "ab" + ns.A() == 202
+        assert ns.A() / 1.5 == 301
+        assert ns.A() * 2j == 402
+        assert 3 + ns.HF(2) == 32
+        # the built-in comparison after a conversion, in double
+        assert ns.ToDouble() == 0.1
+        assert not (ns.ToDouble() != 0.1)
+
+    def test21_enum_operands(self):
+        """Enum values take part as their own enum type"""
+
+        import cppjit
+
+        cppjit.cppdef(r"""\
+        namespace EnumOps {
+        struct A { int fData = 1; };
+        enum E { kOne = 1, kTwo = 2 };
+        enum class EC { kThree = 3 };
+        enum class ECh : char { kA = 'a' };
+        int operator+(const A&, E e) { return 100 + (int)e; }
+        int operator-(const A&, EC e) { return 200 + (int)e; }
+        int operator*(const A&, ECh e) { return 300 + (e == ECh::kA); }
+        bool operator==(const A& a, E e) { return a.fData == (int)e; }
+        }""")
+
+        ns = cppjit.gbl.EnumOps
+
+        assert ns.A() + ns.E.kTwo == 102
+        assert ns.A() - ns.EC.kThree == 203
+        assert ns.A() * ns.ECh.kA == 301
+        assert ns.A() == ns.E.kOne
+        assert ns.A() != ns.E.kTwo
+
+    def test22_deduced_return_type_operator(self):
+        """An operator whose deduced return type needs another definition"""
+
+        import cppjit
+
+        cppjit.cppdef(r"""\
+        namespace DeducedOps {
+        template <class T> struct Val { T v; Val(T t) : v(t) {} };
+        template <class T> T twice(T t) { return t + t; }
+        template <class T> auto operator+(const Val<T>& a, const Val<T>& b) {
+          return twice(a.v + b.v);
+        }
+        }""")
+
+        ns = cppjit.gbl.DeducedOps
+
+        # deducing the return type instantiates twice<int> for the call and
+        # for later code
+        assert ns.Val[int](1) + ns.Val[int](2) == 6
+        cppjit.cppdef(r"""\
+        namespace DeducedOps {
+        int use_twice() { return Val<int>(3) + Val<int>(4); }
+        }""")
+        assert ns.use_twice() == 14
+
+    def test23_float_operand_is_double(self):
+        """A Python float is a C++ double, also for deduction"""
+
+        import cppjit
+
+        cppjit.cppdef(r"""\
+        namespace FloatOps {
+        template <class T> struct Vec2 {
+          T x, y;
+          Vec2(T x_, T y_) : x(x_), y(y_) {}
+        };
+        template <class T> T operator*(const Vec2<T>& v, T s) { return v.x * s; }
+        }""")
+
+        ns = cppjit.gbl.FloatOps
+
+        assert ns.Vec2["double"](1.5, 0) * 2.0 == 3.0
+        # as in C++, where T deduces as both float and double
+        with raises(NotImplementedError):
+            ns.Vec2["float"](1.5, 0) * 2.0
+
+    def test24_move_only_by_value_operand(self):
+        """An operand moved into a by-value parameter of a move-only type"""
+
+        import cppjit
+
+        cppjit.cppdef(r"""\
+        namespace MoveOnlyOps {
+        struct M {
+          int v = 1;
+          M() = default;
+          M(M&&) = default;
+          M(const M&) = delete;
+        };
+        struct Y {};
+        int operator*(const Y&, M m) { return m.v + 10; }
+        int operator-(M m) { return -m.v - 8; }
+        }""")
+
+        ns = cppjit.gbl.MoveOnlyOps
+
+        assert ns.Y() * ns.M() == 11
+        assert -ns.M() == -9
+
+    def test25_comparisons_accepted_with_a_warning(self):
+        """Comparisons that C++20 accepts though their reversed form matches"""
+
+        import cppjit
+
+        cppjit.cppdef(r"""\
+        namespace WarnedCompare {
+        struct Free { int v; Free(int v) : v(v) {} };
+        bool operator==(Free& a, const Free& b) { return a.v == b.v; }
+        struct Base {
+          int v;
+          Base(int v) : v(v) {}
+          bool operator==(const Base& o) { return v == o.v; }
+        };
+        struct Derived : Base { using Base::Base; };
+        }""")
+
+        ns = cppjit.gbl.WarnedCompare
+
+        for cls in (ns.Free, ns.Derived):
+            assert cls(1) == cls(1)
+            assert not cls(1) == cls(2)
+            assert not cls(1) != cls(1)
+            assert cls(1) != cls(2)

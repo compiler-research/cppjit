@@ -258,13 +258,14 @@ static bool preloadHeaders() {
 }
 
 static void defineRuntimeHelpers() {
+  // Without the comparison, instantiating these fails by SFINAE.
   Cpp::Declare("namespace __cppjit_internal { template<class C1, class C2>"
-               " bool is_equal(const C1& c1, const C2& c2) { return "
-               "(bool)(c1 == c2); } }",
+               " auto is_equal(const C1& c1, const C2& c2) -> "
+               "decltype((bool)(c1 == c2)) { return (bool)(c1 == c2); } }",
                /*silent=*/false);
   Cpp::Declare("namespace __cppjit_internal { template<class C1, class C2>"
-               " bool is_not_equal(const C1& c1, const C2& c2) { return "
-               "(bool)(c1 != c2); } }",
+               " auto is_not_equal(const C1& c1, const C2& c2) -> "
+               "decltype((bool)(c1 != c2)) { return (bool)(c1 != c2); } }",
                /*silent=*/false);
 
   // helper for multiple inheritance
@@ -1537,6 +1538,12 @@ bool interop::ExistsMethodTemplate(TCppScope_t scope, const std::string& name) {
   return Cpp::ExistsFunctionTemplate(name, scope);
 }
 
+void interop::GetMethodTemplates(TCppScope_t scope, const std::string& name,
+                                 std::vector<TCppMethod_t>& methods) {
+  std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
+  Cpp::GetClassTemplatedMethods(name, scope, methods);
+}
+
 bool interop::IsTemplatedMethod(TCppMethod_t method) {
   return Cpp::IsTemplatedFunction(method);
 }
@@ -1623,25 +1630,6 @@ interop::TCppMethod_t interop::GetMethodTemplate(TCppScope_t scope,
   // if it fails, use Sema to propogate info about why it failed (DeductionInfo)
 }
 
-static inline std::string type_remap(const std::string& n1,
-                                     const std::string& n2) {
-  // Operator lookups of (C++ string, Python str) should succeed for the
-  // combos of string/str, wstring/str, string/unicode and wstring/unicode;
-  // since C++ does not have a operator+(std::string, std::wstring), we'll
-  // have to look up the same type and rely on the converters in
-  // cpyrt/_cppjit.
-  if (n1 == "str" || n1 == "unicode" || n1 == "std::basic_string<char>") {
-    if (n2 == "std::basic_string<wchar_t>")
-      return "std::basic_string<wchar_t>&"; // match like for like
-    return "std::basic_string<char>&";      // probably best bet
-  } else if (n1 == "std::basic_string<wchar_t>") {
-    return "std::basic_string<wchar_t>&";
-  } else if (n1 == "complex") {
-    return "std::complex<double>";
-  }
-  return n1;
-}
-
 void interop::GetClassOperators(interop::TCppScope_t klass,
                                 const std::string& opname,
                                 std::vector<TCppMethod_t>& operators) {
@@ -1651,44 +1639,10 @@ void interop::GetClassOperators(interop::TCppScope_t klass,
                    /*kind=*/Cpp::OperatorArity::kBoth);
 }
 
-interop::TCppMethod_t interop::GetGlobalOperator(TCppScope_t scope,
-                                                 const std::string& lc,
-                                                 const std::string& rc,
-                                                 const std::string& opname) {
-  std::string rc_type = type_remap(rc, lc);
-  std::string lc_type = type_remap(lc, rc);
-
-  std::vector<TCppMethod_t> overloads;
-  Cpp::GetOperator(scope, Cpp::GetOperatorFromSpelling(opname), overloads,
-                   /*kind=*/Cpp::OperatorArity::kBoth);
-
-  // Avoid pushing nullptr into arg_types which would crash
-  // BestOverloadFunctionMatch when it dereferences each entry's QualType.
-  auto resolve_arg_type = [](const std::string& name) -> interop::TCppType_t {
-    if (auto s = interop::GetScope(name))
-      if (auto t = interop::GetTypeFromScope(s))
-        return interop::GetReferencedType(t);
-    return interop::GetType(name, /*enable_slow_lookup=*/true);
-  };
-
-  std::vector<Cpp::TemplateArgInfo> arg_types;
-  if (auto l = resolve_arg_type(lc_type))
-    arg_types.emplace_back(l.data);
-  else
-    return nullptr;
-
-  if (!rc_type.empty()) {
-    if (auto r = resolve_arg_type(rc_type))
-      arg_types.emplace_back(r.data);
-    else
-      return nullptr;
-  }
-  std::vector<Cpp::FuncRef> ambiguous_candidates;
-  interop::TCppMethod_t cppmeth = Cpp::BestOverloadFunctionMatch(
-      overloads, {}, arg_types, ambiguous_candidates);
-  if (cppmeth)
-    return cppmeth;
-  return nullptr;
+interop::TCppMethod_t interop::LookupOperator(const std::string& op,
+                                              TCppType_t lhs, TCppType_t rhs) {
+  std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
+  return Cpp::LookupOperator(Cpp::GetOperatorFromSpelling(op), lhs, rhs);
 }
 
 // method properties ---------------------------------------------------------
