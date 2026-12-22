@@ -302,6 +302,9 @@ bool GetFnTypeSigAsString(TCppType_t fn_type, std::string& ret_type,
                           std::string& signature);
 RPY_EXPORTED
 bool IsSameType(TCppType_t typ1, TCppType_t typ2);
+/// Whether a function of type \p typ2 converts to a pointer to \p typ1: the
+/// types are the same, or differ only by a noexcept that \p typ1 drops.
+/// Pointers and references to function types are looked through.
 RPY_EXPORTED
 bool IsSimilarFnTypes(TCppType_t typ1, TCppType_t typ2);
 RPY_EXPORTED
