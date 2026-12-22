@@ -421,3 +421,31 @@ class TestOPERATORS:
         coll = ns.MCPCollection()
         with raises(AttributeError):
             coll.non_existing_method
+
+    def test18_inherited_comparison_operators(self):
+        """Comparison operators of a base class apply to derived classes"""
+
+        import cppjit
+
+        cppjit.cppdef(r"""\
+        namespace InheritedCompare {
+        struct EqBase {
+          int fData;
+          bool operator==(const EqBase& o) const { return fData == o.fData; }
+        };
+        struct EqDerived : EqBase { EqDerived(int d) { fData = d; } };
+
+        struct NeBase {
+          int fData;
+          bool operator!=(const NeBase& o) const { return fData != o.fData; }
+        };
+        struct NeDerived : NeBase { NeDerived(int d) { fData = d; } };
+        }""")
+
+        ns = cppjit.gbl.InheritedCompare
+
+        assert ns.EqDerived(1) == ns.EqDerived(1)
+        assert ns.EqDerived(1) != ns.EqDerived(2)
+
+        assert ns.NeDerived(1) == ns.NeDerived(1)
+        assert ns.NeDerived(1) != ns.NeDerived(2)

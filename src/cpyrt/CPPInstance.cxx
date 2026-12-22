@@ -514,6 +514,42 @@ static inline PyObject* eqneq_binop(CPPClass* klass, PyObject* self,
       flipit = true;
   }
   if (!binop) {
+    // operators of a base class are cached on that base only: look them up
+    // through the mro before the lazy lookup below, which JIT-compiles a
+    // comparison and fails if the base only has the complementary operator
+    PyObject* mro = ((PyTypeObject*)klass)->tp_mro;
+    for (Py_ssize_t i = 1; mro && i < PyTuple_GET_SIZE(mro); ++i) {
+      PyObject* base = PyTuple_GET_ITEM(mro, i);
+      // static types such as CPPInstance_Type pass CPPScope_Check, but lack
+      // the CPPClass layout that holds fOperators
+      if (!CPPScope_Check(base) ||
+          !PyType_HasFeature((PyTypeObject*)base, Py_TPFLAGS_HEAPTYPE) ||
+          !((CPPClass*)base)->fOperators)
+        continue;
+      PyOperators* bops = ((CPPClass*)base)->fOperators;
+      PyObject* bop = op == Py_EQ ? bops->fEq : bops->fNe;
+      if (bop && bop != Py_None) {
+        binop = bop;
+        break;
+      }
+      bop = op == Py_EQ ? bops->fNe : bops->fEq;
+      if (bop && bop != Py_None) {
+        binop = bop;
+        flipit = true;
+        break;
+      }
+    }
+    if (binop) {
+      // cache on this class, in the slot of the operator binop implements
+      Py_INCREF(binop);
+      bool asEq = (op == Py_EQ) != flipit;
+      if (asEq)
+        klass->fOperators->fEq = binop;
+      else
+        klass->fOperators->fNe = binop;
+    }
+  }
+  if (!binop) {
     const char* cppop = op == Py_EQ ? "==" : "!=";
     PyCallable* pyfunc = FindBinaryOperator(self, obj, cppop);
     if (pyfunc)
