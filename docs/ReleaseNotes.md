@@ -27,6 +27,18 @@ This release supports Python 3.12-3.14 and LLVM 21-22.
 - Wheels for Intel (x86_64) macOS are no longer built. Homebrew has dropped
   the platform and no longer ships prebuilt packages for it. Intel Macs
   install from the sdist.
+- An operator is selected for the C++ types of its operands, as in C++. A
+  Python `float` operand is a `double`, so an operator template that deduces
+  `float` from it no longer applies. For example,
+  `std::complex<float>(1, 2) * 2.0` raises `NotImplementedError`, while
+  `std::complex<double>(1, 2) * 2.0` now works. An operator is found for a
+  Python value as the left operand, as `int operator*(int, const X&)` for
+  `3 * X()`. If its parameter does not take the value, as for `1.5 * X()`, it
+  raises `TypeError` or `ValueError`, as a call does, instead of
+  `NotImplementedError`. As before, a class keeps the operator first selected
+  for a symbol, also for operands of other types: after
+  `seconds(1) < seconds(2)`, `seconds(1) < milliseconds(5)` raises
+  `TypeError`.
 
 ## Other changes
 

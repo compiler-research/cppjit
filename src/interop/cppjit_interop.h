@@ -324,6 +324,9 @@ std::string GetTemplatedMethodName(TCppScope_t scope, TCppIndex_t imeth);
 RPY_EXPORTED
 bool ExistsMethodTemplate(TCppScope_t scope, const std::string& name);
 RPY_EXPORTED
+void GetMethodTemplates(TCppScope_t scope, const std::string& name,
+                        std::vector<TCppMethod_t>& methods);
+RPY_EXPORTED
 bool IsTemplatedMethod(TCppMethod_t method);
 RPY_EXPORTED
 bool IsStaticTemplate(TCppScope_t scope, const std::string& name);
@@ -334,8 +337,8 @@ RPY_EXPORTED
 void GetClassOperators(TCppScope_t klass, const std::string& opname,
                        std::vector<TCppMethod_t>& operators);
 RPY_EXPORTED
-TCppMethod_t GetGlobalOperator(TCppScope_t scope, const std::string& lc,
-                               const std::string& rc, const std::string& op);
+TCppMethod_t LookupOperator(const std::string& op, TCppType_t lhs,
+                            TCppType_t rhs);
 
 // method properties ---------------------------------------------------------
 RPY_EXPORTED

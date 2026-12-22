@@ -20,6 +20,15 @@ static PyObject* pytype_from_enum_type(const std::string& enum_type) {
 }
 
 //----------------------------------------------------------------------------
+bool cpyrt::IsCPPEnumInstance(PyObject* pyobject) {
+  // cppjit enums are int subclasses created with __underlying on the class
+  if (!PyLong_Check(pyobject) || PyLong_CheckExact(pyobject) ||
+      PyBool_Check(pyobject))
+    return false;
+  return PyObject_HasAttr((PyObject*)Py_TYPE(pyobject), PyStrings::gUnderlying);
+}
+
+//----------------------------------------------------------------------------
 PyObject* cpyrt::pyval_from_enum(const std::string& enum_type, PyObject* pytype,
                                  PyObject* btype,
                                  interop::TCppScope_t enum_constant) {

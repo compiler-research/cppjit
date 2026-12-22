@@ -2,6 +2,7 @@
 #include "cpyrt.h"
 
 using namespace cppjit;
+#include "CPPEnum.h"
 #include "CPPFunction.h"
 #include "CPPInstance.h"
 #include "CPPOverload.h"
@@ -255,18 +256,81 @@ bool cpyrt::Utility::AddToClass(PyObject* pyclass, const char* label,
 }
 
 //----------------------------------------------------------------------------
-static inline cpyrt::PyCallable* BuildOperator(const std::string& lcname,
-                                               const std::string& rcname,
-                                               const char* op,
-                                               interop::TCppScope_t scope,
-                                               bool reverse = false) {
-  // Helper to find a function with matching signature in 'funcs'.
+static interop::TCppType_t OperandType(PyObject* pyobj, PyObject* other,
+                                       bool lvalue = true) {
+  using namespace cppjit::cpyrt;
+  // The C++ type of an operand: the class of a C++ object, or the type a
+  // Python value converts to. A str is matched like for like to a
+  // std::wstring, as C++ has no operator for std::string and std::wstring.
+  // With lvalue, an operand of class type is an lvalue.
+  static interop::TCppScope_t s_std = interop::GetScope("std");
+  static interop::TCppType_t s_bool = interop::GetType("bool");
+  static interop::TCppType_t s_int = interop::GetType("int");
+  static interop::TCppType_t s_double = interop::GetType("double");
+  static interop::TCppScope_t s_string =
+      interop::GetUnderlyingScope(interop::GetNamed("string", s_std));
+  static interop::TCppScope_t s_wstring =
+      interop::GetUnderlyingScope(interop::GetNamed("wstring", s_std));
+  // Found once <complex> is declared.
+  static interop::TCppType_t s_complex;
 
-  interop::TCppMethod_t meth =
-      interop::GetGlobalOperator(scope, lcname, rcname, op);
+  interop::TCppType_t type;
+  if (CPPInstance_Check(pyobj))
+    type = interop::GetTypeFromScope(((CPPScope*)Py_TYPE(pyobj))->fCppType);
+  else if (IsCPPEnumInstance(pyobj) ||
+           (PyUnicode_Check(pyobj) && !PyUnicode_CheckExact(pyobj) &&
+            PyObject_HasAttr((PyObject*)Py_TYPE(pyobj),
+                             PyStrings::gUnderlying))) {
+    // An enum value, a str for an enum based on char.
+    PyObject* pyscope =
+        PyObject_GetAttr((PyObject*)Py_TYPE(pyobj), PyStrings::gThisModule);
+    if (!pyscope) {
+      PyErr_Clear();
+      return nullptr;
+    }
+    type = interop::GetTypeFromScope(PyLong_AsVoidPtr(pyscope));
+    Py_DECREF(pyscope);
+    return type;
+  } else if (PyBool_Check(pyobj))
+    return s_bool;
+  else if (PyLong_Check(pyobj))
+    return s_int;
+  else if (PyFloat_Check(pyobj))
+    return s_double;
+  else if (PyComplex_Check(pyobj)) {
+    if (!s_complex)
+      if (interop::TCppScope_t tmpl = interop::GetNamed("complex", s_std)) {
+        Cpp::TemplateArgInfo arg(s_double.data);
+        s_complex = interop::GetTypeFromScope(
+            interop::InstantiateTemplate(tmpl, &arg, 1));
+      }
+    type = s_complex;
+  } else if (PyUnicode_Check(pyobj)) {
+    if (s_wstring && CPPInstance_Check(other) &&
+        ((CPPScope*)Py_TYPE(other))->fCppType == s_wstring)
+      return OperandType(other, nullptr, lvalue);
+    type = interop::GetTypeFromScope(s_string);
+  }
+  if (!type || !lvalue)
+    return type;
+  return interop::GetReferencedType(type);
+}
+
+//----------------------------------------------------------------------------
+cpyrt::PyCallable* cpyrt::Utility::FindOperator(interop::TCppType_t lhs,
+                                                interop::TCppType_t rhs,
+                                                const char* op, bool reverse) {
+  // Find the function that C++ calls for `lhs op rhs`, or for `op lhs` if rhs
+  // is null. With reverse, the callable takes the operands swapped, which a
+  // member operator cannot.
+  interop::TCppMethod_t meth = interop::LookupOperator(op, lhs, rhs);
   if (!meth)
     return nullptr;
 
+  interop::TCppScope_t scope =
+      interop::GetParentScope(interop::TCppScope_t(meth.data));
+  if (interop::IsClass(scope))
+    return reverse ? nullptr : new cpyrt::CPPMethod(scope, meth);
   if (!reverse)
     return new cpyrt::CPPFunction(scope, meth);
   return new cpyrt::CPPReverseBinary(scope, meth);
@@ -275,25 +339,26 @@ static inline cpyrt::PyCallable* BuildOperator(const std::string& lcname,
 //----------------------------------------------------------------------------
 cpyrt::PyCallable* cpyrt::Utility::FindUnaryOperator(PyObject* pyclass,
                                                      const char* op) {
-  // Find a callable matching named operator (op) and klass arguments in the
-  // global namespace or the klass' namespace.
+  // Find a callable matching named operator (op) and klass arguments.
 
   if (!CPPScope_Check(pyclass))
     return nullptr;
 
   CPPClass* klass = (CPPClass*)pyclass;
-  const std::string& lcname = interop::GetScopedFinalName(klass->fCppType);
-  interop::TCppScope_t scope =
-      interop::GetScope(TypeManip::extract_namespace(lcname));
-  return FindBinaryOperator(lcname, "", op, scope, false);
+  interop::TCppType_t type = interop::GetTypeFromScope(klass->fCppType);
+  if (PyCallable* pyfunc =
+          FindOperator(interop::GetReferencedType(type), nullptr, op))
+    return pyfunc;
+  // As for a binary operator, the operand is then an xvalue.
+  return FindOperator(type, nullptr, op);
 }
 
 //----------------------------------------------------------------------------
-cpyrt::PyCallable*
-cpyrt::Utility::FindBinaryOperator(PyObject* left, PyObject* right,
-                                   const char* op, interop::TCppScope_t scope) {
+cpyrt::PyCallable* cpyrt::Utility::FindBinaryOperator(PyObject* left,
+                                                      PyObject* right,
+                                                      const char* op) {
   // Find a callable matching the named operator (op) and the (left, right)
-  // arguments in the global or these objects' namespaces.
+  // arguments.
 
   bool reverse = false;
   if (!CPPInstance_Check(left)) {
@@ -303,98 +368,50 @@ cpyrt::Utility::FindBinaryOperator(PyObject* left, PyObject* right,
       return nullptr;
   }
 
-  // retrieve the class names to match the signature of any found global
-  // functions
-  const std::string& lcname = ClassName(left);
-  const std::string& rcname = ClassName(right);
-  return FindBinaryOperator(lcname, rcname, op, scope, reverse);
+  interop::TCppType_t lhs = OperandType(left, right);
+  interop::TCppType_t rhs = OperandType(right, left);
+  if (!lhs || !rhs)
+    return nullptr;
+  if (PyCallable* pyfunc = FindOperator(lhs, rhs, op, reverse))
+    return pyfunc;
+  // Without an operator for lvalues, take the operands as xvalues, as the call
+  // moves an operand into a parameter of a type that cannot be copied.
+  return FindOperator(OperandType(left, right, /*lvalue=*/false),
+                      OperandType(right, left, /*lvalue=*/false), op, reverse);
 }
 
 //----------------------------------------------------------------------------
-cpyrt::PyCallable*
-cpyrt::Utility::FindBinaryOperator(const std::string& lcname,
-                                   const std::string& rcname, const char* op,
-                                   interop::TCppScope_t scope, bool reverse) {
-  // Find a global function with a matching signature; search __gnu_cxx,
-  // std::__1, and __cppjit_internal pro-actively (as there's AFAICS no way to
-  // unearth 'using' information).
+static interop::TCppScope_t HelperTemplate(interop::TCppScope_t scope,
+                                           const std::string& name) {
+  std::vector<interop::TCppMethod_t> templates;
+  interop::GetMethodTemplates(scope, name, templates);
+  return templates.size() == 1 ? templates[0].data : nullptr;
+}
 
-  if (rcname == "<unknown>" || lcname == "<unknown>")
+//----------------------------------------------------------------------------
+cpyrt::PyCallable* cpyrt::Utility::FindJITComparison(PyObject* left,
+                                                     PyObject* right, int op) {
+  // Let the compiler resolve the comparison of left and right when it is not
+  // a call of an operator function, as for a built-in comparison after an
+  // implicit conversion.
+  static interop::TCppScope_t s_intern = interop::GetScope("__cppjit_internal");
+  // In the order of Py_EQ and Py_NE.
+  static const interop::TCppScope_t s_helpers[] = {
+      HelperTemplate(s_intern, "is_equal"),
+      HelperTemplate(s_intern, "is_not_equal")};
+  if ((op != Py_EQ && op != Py_NE) || !s_helpers[op - Py_EQ])
     return nullptr;
 
-  PyCallable* pyfunc = 0;
-
-  if (!scope) {
-    // TODO: the following should remain sync with what clingwrapper does in its
-    // type remapper; there must be a better way?
-    if (lcname == "str" || lcname == "unicode" || lcname == "complex" ||
-        lcname.find("std::") == 0)
-      scope = interop::GetScope("std");
-  }
-  if (scope)
-    pyfunc = BuildOperator(lcname, rcname, op, scope, reverse);
-  if (!pyfunc)
-    if ((scope = interop::GetScope(TypeManip::extract_namespace(lcname))))
-      pyfunc = BuildOperator(lcname, rcname, op, scope, reverse);
-
-  if (!pyfunc &&
-      scope != interop::GetGlobalScope()) // search in global scope anyway
-    pyfunc =
-        BuildOperator(lcname, rcname, op, interop::GetGlobalScope(), reverse);
-
-  if (!pyfunc) {
-    // For GNU on clang, search the internal __gnu_cxx namespace for binary
-    // operators (is typically the case for STL iterators operator==/!=.
-    // TODO: only look in __gnu_cxx for iterators (and more generally: do
-    // lookups in the
-    //       namespace where the class is defined
-    static interop::TCppScope_t gnucxx = interop::GetScope("__gnu_cxx");
-    if (gnucxx)
-      pyfunc = BuildOperator(lcname, rcname, op, gnucxx, reverse);
-  }
-
-  if (!pyfunc) {
-    // Same for clang (on Mac only?). TODO: find proper pre-processor magic to
-    // only use those specific namespaces that are actually around; although to
-    // be sure, this isn't expensive.
-    static interop::TCppScope_t std__1 = interop::GetFullScope("std::__1");
-
-    if (std__1
-#ifdef __APPLE__
-        && lcname.find("__wrap_iter") ==
-               std::string::npos // wrapper call does not compile
-#endif
-    ) {
-      pyfunc = BuildOperator(lcname, rcname, op, std__1, reverse);
-    }
-  }
-
-  if (!pyfunc) {
-    // One more, mostly for Mac, but again not sure whether this is not a
-    // general issue. Some operators are declared as friends only in classes, so
-    // then they're not found in the global namespace, so this helper let's the
-    // compiler resolve the operator.
-    static interop::TCppScope_t s_intern =
-        interop::GetScope("__cppjit_internal");
-    if (s_intern) {
-      std::stringstream fname, proto;
-      if (strncmp(op, "==", 2) == 0) {
-        fname << "is_equal<";
-      } else if (strncmp(op, "!=", 2) == 0) {
-        fname << "is_not_equal<";
-      } else {
-        fname << "not_implemented<";
-      }
-      fname << lcname << ", " << rcname << ">";
-      proto << "const " << lcname << "&, const " << rcname;
-      interop::TCppMethod_t method =
-          interop::GetMethodTemplate(s_intern, fname.str(), proto.str());
-      if (method)
-        pyfunc = new CPPFunction(s_intern, method);
-    }
-  }
-
-  return pyfunc;
+  interop::TCppType_t lhs = OperandType(left, right, /*lvalue=*/false);
+  interop::TCppType_t rhs = OperandType(right, left, /*lvalue=*/false);
+  if (!lhs || !rhs)
+    return nullptr;
+  std::vector<Cpp::TemplateArgInfo> args = {lhs.data, rhs.data};
+  interop::TCppScope_t method = interop::InstantiateTemplate(
+      s_helpers[op - Py_EQ], args.data(), args.size());
+  if (!method)
+    return nullptr;
+  return new CPPFunction(s_intern, interop::TCppMethod_t(method.data));
 }
 
 //----------------------------------------------------------------------------
