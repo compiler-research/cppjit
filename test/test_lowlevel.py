@@ -774,6 +774,23 @@ class TestLOWLEVEL:
             ctypes.cast(ctypes.c_void_p(addr), ctypes.POINTER(ctypes.c_int))
         )
 
+    def test19_non_contiguous_numpy_array(self):
+        """A non-contiguous numpy array is rejected for a pointer"""
+
+        import cppjit
+
+        try:
+            import numpy as np
+        except ImportError:
+            skip("numpy is not installed")
+
+        cppjit.cppdef("double non_contiguous_first(double* p) { return *p; }")
+
+        a = np.zeros(4)[::2]
+        assert not a.flags.c_contiguous
+        with raises(TypeError):
+            cppjit.gbl.non_contiguous_first(a)
+
 
 class TestMULTIDIMARRAYS:
     def setup_class(cls):
