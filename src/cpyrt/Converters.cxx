@@ -2809,6 +2809,7 @@ static PyMethodDef gWrapperCacheEraserMethodDef = {
     (PyCFunction)WrapperCacheEraser, METH_O, nullptr};
 
 static void* PyFunction_AsCPointer(PyObject* pyobject,
+                                   interop::TCppType_t fn_type,
                                    const std::string& rettype,
                                    const std::string& signature,
                                    bool allowCppInstance) {
@@ -2817,12 +2818,6 @@ static void* PyFunction_AsCPointer(PyObject* pyobject,
   // wrapper.
   static PyObject* sWrapperCacheEraser =
       PyCFunction_New(&gWrapperCacheEraserMethodDef, nullptr);
-
-  // FIXME: avoid string comparisons and parsing
-  std::string true_signature = signature;
-
-  if (true_signature.rfind("(void)") != std::string::npos)
-    true_signature = true_signature.substr(0, true_signature.size() - 6) + "()";
 
   using namespace cppjit::cpyrt;
 
@@ -2833,10 +2828,7 @@ static void* PyFunction_AsCPointer(PyObject* pyobject,
 
     // find the overload with matching signature
     for (auto& m : ol->fMethodInfo->fMethods) {
-      PyObject* sig = m->GetSignature(false);
-      bool found = true_signature == PyUnicode_AsUTF8(sig);
-      Py_DECREF(sig);
-      if (found) {
+      if (m->IsSimilarFnType(fn_type)) {
         void* fptr = (void*)m->GetFunctionAddress();
         if (fptr)
           return fptr;
@@ -2848,6 +2840,9 @@ static void* PyFunction_AsCPointer(PyObject* pyobject,
     return nullptr;
   }
 
+  if (signature.empty())
+    return nullptr;
+
   if (TemplateProxy_Check(pyobject)) {
     // get the actual underlying template matching the signature
     TemplateProxy* pytmpl = (TemplateProxy*)pyobject;
@@ -2855,9 +2850,11 @@ static void* PyFunction_AsCPointer(PyObject* pyobject,
     if (pytmpl->fTemplateArgs)
       fullname += PyUnicode_AsUTF8(pytmpl->fTemplateArgs);
     interop::TCppScope_t scope = ((CPPClass*)pytmpl->fTI->fPyClass)->fCppType;
-    interop::TCppMethod_t cppmeth =
-        interop::GetMethodTemplate(scope, fullname, true_signature);
-    if (cppmeth) {
+    interop::TCppMethod_t cppmeth = interop::GetMethodTemplate(
+        scope, fullname, signature.substr(1, signature.size() - 2));
+    if (cppmeth && interop::IsSimilarFnTypes(
+                       fn_type, interop::GetTypeFromScope(
+                                    interop::TCppScope_t(cppmeth.data)))) {
       void* fptr = (void*)interop::GetFunctionAddress(cppmeth, false);
       if (fptr)
         return fptr;
@@ -2881,7 +2878,7 @@ static void* PyFunction_AsCPointer(PyObject* pyobject,
     void* wpraddress = nullptr;
 
     // re-use existing wrapper if possible
-    auto key = rettype + true_signature;
+    auto key = rettype + signature;
     const auto& lookup = sWrapperLookup.find(key);
     if (lookup != sWrapperLookup.end()) {
       const auto& existing = lookup->second.find(pyobject);
@@ -2913,7 +2910,7 @@ static void* PyFunction_AsCPointer(PyObject* pyobject,
 
       // extract argument types
       const std::vector<std::string>& argtypes =
-          TypeManip::extract_arg_types(true_signature);
+          TypeManip::extract_arg_types(signature);
       int nArgs = (int)argtypes.size();
 
       // wrapper name
@@ -2993,8 +2990,8 @@ bool cpyrt::FunctionPointerConverter::SetArg(PyObject* pyobject,
   }
 
   // normal case, get a function pointer
-  void* fptr =
-      PyFunction_AsCPointer(pyobject, fRetType, fSignature, fAllowCppInstance);
+  void* fptr = PyFunction_AsCPointer(pyobject, fFnType, fRetType, fSignature,
+                                     fAllowCppInstance);
   if (fptr) {
     SetLifeLine(ctxt->fPyContext, pyobject, (intptr_t)this);
     para.fValue.fVoidp = fptr;
@@ -3025,8 +3022,8 @@ bool cpyrt::FunctionPointerConverter::ToMemory(PyObject* pyobject,
   }
 
   // normal case, get a function pointer
-  void* fptr =
-      PyFunction_AsCPointer(pyobject, fRetType, fSignature, fAllowCppInstance);
+  void* fptr = PyFunction_AsCPointer(pyobject, fFnType, fRetType, fSignature,
+                                     fAllowCppInstance);
   if (fptr) {
     SetLifeLine(ctxt, pyobject, (intptr_t)address);
     *((void**)address) = fptr;
@@ -3554,18 +3551,9 @@ cppjit::cpyrt::CreateConverter(const std::string& fullType, cdims_t dims) {
                                        isConst, control);
 
     if (cnv) {
-      // get the type of the underlying (TODO: use target_type?)
-      auto pos1 = resolvedType.find("(", pos + 14);
-      auto pos2 = resolvedType.rfind(")");
-      if (pos1 != std::string::npos && pos2 != std::string::npos) {
-        auto sz1 = pos1 - pos - 14;
-        if (resolvedType[pos + 14 + sz1 - 1] == ' ')
-          sz1 -= 1;
-
-        return new StdFunctionConverter(
-            cnv, resolvedType.substr(pos + 14, sz1),
-            resolvedType.substr(pos1, pos2 - pos1 + 1));
-      } else if (cnv->HasState())
+      if (type)
+        return new StdFunctionConverter(cnv, type);
+      if (cnv->HasState())
         delete cnv;
     }
   }
@@ -3610,10 +3598,9 @@ cppjit::cpyrt::CreateConverter(const std::string& fullType, cdims_t dims) {
         // -- Cling WORKAROUND
         result = selectInstanceCnv(klass, cpd, dims, isConst, control);
     }
-  } else if (std::string fnRet, fnSig;
-             interop::GetFnTypeSigAsString(type, fnRet, fnSig)) {
+  } else if (interop::IsFunctionType(type)) {
     // this is a function pointer
-    result = new FunctionPointerConverter(fnRet, fnSig);
+    result = new FunctionPointerConverter(type);
   }
   const std::string failure_msg("Failed to convert type: " + fullType +
                                 "; resolved: " + resolvedType +
@@ -3806,23 +3793,8 @@ cppjit::cpyrt::CreateConverter(interop::TCppType_t type, cdims_t dims) {
     Converter* cnv = selectInstanceCnv(interop::GetScopeFromType(realType), cpd,
                                        dims, isConst, control);
 
-    if (cnv) {
-      // get the type of the underlying (TODO: use target_type?)
-      auto pos1 = resolvedTypeStr.find("(", pos + 14);
-      auto pos2 = resolvedTypeStr.rfind(")");
-      if (pos1 != std::string::npos && pos2 != std::string::npos) {
-        auto sz1 = pos1 - pos - 14;
-        if (resolvedTypeStr[pos + 14 + sz1 - 1] == ' ')
-          sz1 -= 1;
-
-        const std::string& argsStr =
-            resolvedTypeStr.substr(pos1, pos2 - pos1 + 1).c_str();
-        return new StdFunctionConverter(cnv,
-                                        resolvedTypeStr.substr(pos + 14, sz1),
-                                        argsStr == "(void)" ? "()" : argsStr);
-      } else if (cnv->HasState())
-        delete cnv;
-    }
+    if (cnv)
+      return new StdFunctionConverter(cnv, resolvedType);
   }
 
 #if __cplusplus >= 202002L
@@ -3845,10 +3817,9 @@ cppjit::cpyrt::CreateConverter(interop::TCppType_t type, cdims_t dims) {
   // converters for known C++ classes and default (void*)
   Converter* result = nullptr;
   interop::TCppScope_t klass = interop::GetScopeFromType(realType);
-  if (std::string fnRet, fnSig;
-      interop::GetFnTypeSigAsString(resolvedType, fnRet, fnSig)) {
+  if (interop::IsFunctionType(resolvedType)) {
     // this is a function pointer
-    result = new FunctionPointerConverter(fnRet, fnSig);
+    result = new FunctionPointerConverter(resolvedType);
   } else if ((realTypeStr != "std::byte") &&
              (klass || (klass = interop::GetFullScope(realTypeStr)))) {
     // std::byte is a special enum class used to access raw memory

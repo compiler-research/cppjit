@@ -51,6 +51,10 @@ public:
 
   virtual int GetArgMatchScore(PyObject* /* args_tuple */) { return INT_MAX; }
 
+  virtual bool IsSimilarFnType(interop::TCppType_t /* fn_type */) {
+    return false;
+  }
+
 public:
   virtual PyObject* Call(CPPInstance*& self, cpyrt_PyArgs_t args, size_t nargsf,
                          PyObject* kwds, CallContext* ctxt = nullptr) = 0;
