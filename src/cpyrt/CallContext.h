@@ -49,6 +49,7 @@ struct CallContext {
     kProtected = 0x008000,     // if method should return on signals
     kUseFFI = 0x010000,        // not implemented
     kIsPseudoFunc = 0x020000,  // internal, used for introspection
+    kMemoized = 0x040000,      // selected by the memoized dispatch
   };
 
   // Policies about memory handling and signal safety
@@ -124,6 +125,10 @@ inline bool AllowImplicit(CallContext* ctxt) {
 
 inline bool NoImplicit(CallContext* ctxt) {
   return ctxt ? (ctxt->fFlags & CallContext::kNoImplicit) : false;
+}
+
+inline bool IsMemoized(CallContext* ctxt) {
+  return ctxt ? (ctxt->fFlags & CallContext::kMemoized) : false;
 }
 
 inline bool ReleasesGIL(CallContext* ctxt) {
