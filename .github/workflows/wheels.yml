@@ -89,7 +89,7 @@ jobs:
             echo "CIBW_ENVIRONMENT_PASS_LINUX=SKBUILD_CMAKE_DEFINE" >> "$GITHUB_ENV"
           fi
 
-      - uses: uses: pypa/cibuildwheel@1828c10ab37f080699c7b81cea34097c684a7074 # v4.2.0
+      - uses: pypa/cibuildwheel@1828c10ab37f080699c7b81cea34097c684a7074 # v4.2.0
 
       - name: Assert the build left the checkout clean
         run: git diff --exit-code
