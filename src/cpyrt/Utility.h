@@ -31,7 +31,7 @@ PyCallable* FindOperator(interop::TCppType_t lhs, interop::TCppType_t rhs,
                          const char* op, bool reverse = false);
 PyCallable* FindUnaryOperator(PyObject* pyclass, const char* op);
 PyCallable* FindBinaryOperator(PyObject* left, PyObject* right, const char* op);
-// op is Py_EQ or Py_NE.
+// op is a Python rich comparison, such as Py_LT.
 PyCallable* FindJITComparison(PyObject* left, PyObject* right, int op);
 
 // helper for template classes and methods

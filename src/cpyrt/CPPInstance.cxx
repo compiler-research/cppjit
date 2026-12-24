@@ -584,10 +584,12 @@ static inline void* cast_actual(void* obj) {
   return address;
 }
 
-#define CPYRT_ORDERED_OPERATOR_STUB(op, ometh, label)                          \
+#define CPYRT_ORDERED_OPERATOR_STUB(op, pyop, ometh, label)                    \
   if (!ometh) {                                                                \
     PyCallable* pyfunc =                                                       \
         Utility::FindBinaryOperator((PyObject*)self, other, #op);              \
+    if (!pyfunc)                                                               \
+      pyfunc = Utility::FindJITComparison((PyObject*)self, other, pyop);       \
     if (pyfunc)                                                                \
       ometh = (PyObject*)CPPOverload_New(#label, pyfunc);                      \
   }                                                                            \
@@ -664,16 +666,16 @@ static PyObject* op_richcompare(CPPInstance* self, PyObject* other, int op) {
 
     switch (op) {
     case Py_LT:
-      CPYRT_ORDERED_OPERATOR_STUB(<, klass->fOperators->fLt, __lt__)
+      CPYRT_ORDERED_OPERATOR_STUB(<, Py_LT, klass->fOperators->fLt, __lt__)
       break;
     case Py_LE:
-      CPYRT_ORDERED_OPERATOR_STUB(<=, klass->fOperators->fLe, __le__)
+      CPYRT_ORDERED_OPERATOR_STUB(<=, Py_LE, klass->fOperators->fLe, __le__)
       break;
     case Py_GT:
-      CPYRT_ORDERED_OPERATOR_STUB(>, klass->fOperators->fGt, __gt__)
+      CPYRT_ORDERED_OPERATOR_STUB(>, Py_GT, klass->fOperators->fGt, __gt__)
       break;
     case Py_GE:
-      CPYRT_ORDERED_OPERATOR_STUB(>=, klass->fOperators->fGe, __ge__)
+      CPYRT_ORDERED_OPERATOR_STUB(>=, Py_GE, klass->fOperators->fGe, __ge__)
       break;
     }
 

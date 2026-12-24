@@ -267,6 +267,22 @@ static void defineRuntimeHelpers() {
                " auto is_not_equal(const C1& c1, const C2& c2) -> "
                "decltype((bool)(c1 != c2)) { return (bool)(c1 != c2); } }",
                /*silent=*/false);
+  Cpp::Declare("namespace __cppjit_internal { template<class C1, class C2>"
+               " auto is_less(const C1& c1, const C2& c2) -> "
+               "decltype((bool)(c1 < c2)) { return (bool)(c1 < c2); } }",
+               /*silent=*/false);
+  Cpp::Declare("namespace __cppjit_internal { template<class C1, class C2>"
+               " auto is_less_equal(const C1& c1, const C2& c2) -> "
+               "decltype((bool)(c1 <= c2)) { return (bool)(c1 <= c2); } }",
+               /*silent=*/false);
+  Cpp::Declare("namespace __cppjit_internal { template<class C1, class C2>"
+               " auto is_greater(const C1& c1, const C2& c2) -> "
+               "decltype((bool)(c1 > c2)) { return (bool)(c1 > c2); } }",
+               /*silent=*/false);
+  Cpp::Declare("namespace __cppjit_internal { template<class C1, class C2>"
+               " auto is_greater_equal(const C1& c1, const C2& c2) -> "
+               "decltype((bool)(c1 >= c2)) { return (bool)(c1 >= c2); } }",
+               /*silent=*/false);
 
   // helper for multiple inheritance
   Cpp::Declare("namespace __cppjit_internal { struct Sep; }",

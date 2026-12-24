@@ -393,13 +393,17 @@ cpyrt::PyCallable* cpyrt::Utility::FindJITComparison(PyObject* left,
                                                      PyObject* right, int op) {
   // Let the compiler resolve the comparison of left and right when it is not
   // a call of an operator function, as for a built-in comparison after an
-  // implicit conversion.
+  // implicit conversion, or a rewritten one, such as < through <=> in C++20.
   static interop::TCppScope_t s_intern = interop::GetScope("__cppjit_internal");
-  // In the order of Py_EQ and Py_NE.
+  // In the order of Py_LT, Py_LE, Py_EQ, Py_NE, Py_GT and Py_GE.
   static const interop::TCppScope_t s_helpers[] = {
+      HelperTemplate(s_intern, "is_less"),
+      HelperTemplate(s_intern, "is_less_equal"),
       HelperTemplate(s_intern, "is_equal"),
-      HelperTemplate(s_intern, "is_not_equal")};
-  if ((op != Py_EQ && op != Py_NE) || !s_helpers[op - Py_EQ])
+      HelperTemplate(s_intern, "is_not_equal"),
+      HelperTemplate(s_intern, "is_greater"),
+      HelperTemplate(s_intern, "is_greater_equal")};
+  if (op < Py_LT || op > Py_GE || !s_helpers[op])
     return nullptr;
 
   interop::TCppType_t lhs = OperandType(left, right, /*lvalue=*/false);
@@ -407,8 +411,8 @@ cpyrt::PyCallable* cpyrt::Utility::FindJITComparison(PyObject* left,
   if (!lhs || !rhs)
     return nullptr;
   std::vector<Cpp::TemplateArgInfo> args = {lhs.data, rhs.data};
-  interop::TCppScope_t method = interop::InstantiateTemplate(
-      s_helpers[op - Py_EQ], args.data(), args.size());
+  interop::TCppScope_t method =
+      interop::InstantiateTemplate(s_helpers[op], args.data(), args.size());
   if (!method)
     return nullptr;
   return new CPPFunction(s_intern, interop::TCppMethod_t(method.data));
