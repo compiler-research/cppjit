@@ -16,7 +16,10 @@ This release supports Python 3.12-3.14 and LLVM 21-22.
 
 ## New features
 
-- ...
+- An ordered comparison that is not a call of an operator function is
+  compiled for the operand types, as a built-in one after a conversion or one
+  that C++20 rewrites through `<=>`, such as `v.begin() < v.end()` for a
+  `std::vector`.
 
 ## Deprecated features
 

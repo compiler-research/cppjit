@@ -644,3 +644,31 @@ class TestOPERATORS:
             assert not cls(1) == cls(2)
             assert not cls(1) != cls(1)
             assert cls(1) != cls(2)
+
+    def test26_rewritten_ordered_comparisons(self):
+        """Ordered comparisons that C++20 rewrites through operator<=>"""
+
+        import cppjit
+
+        cppjit.cppdef(r"""\
+        #include <chrono>
+        #include <optional>
+        #include <vector>""")
+
+        std = cppjit.gbl.std
+
+        s1, s2 = std.chrono.seconds(1), std.chrono.seconds(2)
+        assert s1 < s2
+        assert s1 <= s2
+        assert not s1 > s2
+        assert not s1 >= s2
+        assert std.chrono.milliseconds(5) < s1
+
+        o3, o4 = std.optional[int](3), std.optional[int](4)
+        assert o3 < o4
+        assert not o3 >= o4
+        assert o3 < 5
+
+        v = std.vector[int]([1, 2])
+        assert v.begin() < v.end()
+        assert not v.begin() >= v.end()
