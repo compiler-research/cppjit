@@ -824,6 +824,35 @@ class TestFRAGILE:
                 b.f()
         assert capfd.readouterr().err.count("cannot be used prior to '::'") == 1
 
+    def test36_undeducible_auto_return(self, capfd):
+        """A method whose auto return type cannot be deduced raises on call"""
+
+        import cppjit
+
+        cppjit.cppdef("""\
+        template <typename T> struct fragile_BadAuto {
+          auto get() { return T::missing; }
+          auto get_at(int i) { return T::missing + i; }
+          int ok() { return 1; }
+        };""")
+
+        b = cppjit.gbl.fragile_BadAuto[int]()
+        assert b.ok() == 1
+        assert b.get.__doc__.startswith("auto ")
+        for _ in range(2):
+            with raises(TypeError, match="return type could not be deduced"):
+                b.get()
+        # With an argument: its converter is made on the first call and kept,
+        # and every call raises
+        for _ in range(2):
+            with raises(TypeError, match="return type could not be deduced"):
+                b.get_at(1)
+        # Why each body does not instantiate is said once, however often the
+        # method is called.
+        err = capfd.readouterr().err
+        assert err.count("function 'fragile_BadAuto<int>::get' requested") == 1
+        assert err.count("function 'fragile_BadAuto<int>::get_at' requested") == 1
+
 
 class TestSIGNALS:
     def setup_class(cls):

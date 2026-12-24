@@ -209,6 +209,12 @@ bool cpyrt::CPPMethod::InitConverters_() {
     if (!conv) {
       PyErr_Format(PyExc_TypeError, "argument type %s not handled",
                    interop::GetTypeAsString(fullType).c_str());
+      // None or all: the next call starts again.
+      for (Converter* p : fConverters) {
+        if (p && p->HasState())
+          delete p;
+      }
+      fConverters.clear();
       return false;
     }
 
@@ -222,9 +228,17 @@ bool cpyrt::CPPMethod::InitConverters_() {
 bool cpyrt::CPPMethod::InitExecutor_(Executor*& executor,
                                      CallContext* /* ctxt */) {
   // install executor conform to the return type
-  executor = (bool)fMethod == true
-                 ? CreateExecutor(interop::GetMethodReturnType(fMethod))
-                 : CreateExecutor(interop::GetScopedFinalName(fScope));
+  if ((bool)fMethod) {
+    // An auto function whose body does not instantiate has no return type.
+    interop::TCppType_t ret = interop::GetMethodReturnType(fMethod);
+    if (!ret) {
+      PyErr_SetString(PyExc_TypeError, "return type could not be deduced");
+      return false;
+    }
+    executor = CreateExecutor(ret);
+  } else {
+    executor = CreateExecutor(interop::GetScopedFinalName(fScope));
+  }
 
   if (!executor)
     return false;
@@ -789,7 +803,10 @@ bool cpyrt::CPPMethod::Initialize(CallContext* ctxt) {
   if (fArgsRequired != -1)
     return true;
 
-  if (!InitConverters_())
+  // The converters stay if the executor fails, as an auto function whose
+  // return type is not deduced does on every call, so that they are not made
+  // again; only a method without arguments, which has none, asks again.
+  if (fConverters.empty() && !InitConverters_())
     return false;
 
   if (!InitExecutor_(fExecutor, ctxt))
