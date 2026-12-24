@@ -42,7 +42,6 @@ jobs:
           - { os: ubuntu-24.04,     label: manylinux-x86_64,  arch: x86_64 }
           - { os: ubuntu-24.04-arm, label: manylinux-aarch64, arch: aarch64 }
           - { os: macos-26,         label: macosx-arm64,      arch: arm64 }
-          - { os: macos-26-intel,   label: macosx-x86_64,     arch: x86_64 }
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -74,7 +73,23 @@ jobs:
           || contains(github.event.pull_request.labels.*.name, 'build-wheels')) }}
         run: echo 'CIBW_BUILD=cp314-*' >> "$GITHUB_ENV"
 
-      - uses: pypa/cibuildwheel@1828c10ab37f080699c7b81cea34097c684a7074 # v4.2.0
+      # If the author of the PR has a CppInterOp branch of the same name in
+      # their fork, build against it, as the test jobs do.
+      - name: Find matching CppInterOp branch
+        if: ${{ github.event_name == 'pull_request' && github.head_ref != 'main' }}
+        shell: bash
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BRANCH: ${{ github.head_ref }}
+          GIT_TERMINAL_PROMPT: 0
+        run: |
+          sha=$(git ls-remote "https://github.com/${AUTHOR}/CppInterOp" "refs/heads/${BRANCH}" | cut -f1)
+          if [ -n "$sha" ]; then
+            echo "SKBUILD_CMAKE_DEFINE=CPPINTEROP_GIT_REPOSITORY=https://github.com/${AUTHOR}/CppInterOp.git;CPPINTEROP_GIT_TAG=${sha}" >> "$GITHUB_ENV"
+            echo "CIBW_ENVIRONMENT_PASS_LINUX=SKBUILD_CMAKE_DEFINE" >> "$GITHUB_ENV"
+          fi
+
+      - uses: uses: pypa/cibuildwheel@1828c10ab37f080699c7b81cea34097c684a7074 # v4.2.0
 
       - name: Assert the build left the checkout clean
         run: git diff --exit-code
@@ -129,7 +144,7 @@ jobs:
         env:
           PYTHONSAFEPATH: '1'
         run: |
-          brew install eigen boost
+          brew install --force-bottle eigen boost
           pip install dist/cppjit-*cp314*.whl -r requirements.txt
           bash .github/wheel_test.sh
 

@@ -283,7 +283,7 @@ def _llvm_repo_impl(rctx):
 
     # Clang's static archives aren't covered by llvm-config; enumerate the
     # libclang*.a in lib/ (excluding the libclang-cpp dylib). The cppjit stack
-    # links libclangCppInterOp.so self-contained from these + the LLVM
+    # links libCppInterOp.so self-contained from these + the LLVM
     # components, mirroring CMake's DISABLE_LLVM_LINK_LLVM_DYLIB build.
     clang_names = []
     for f in rctx.path(path + "/lib").readdir():

@@ -1386,7 +1386,11 @@ Py_ssize_t cpyrt::Utility::GetBuffer(PyObject* pyobject, char tc, int size,
 
     // get the buffer
     Py_buffer bufinfo;
-    (*(bufprocs->bf_getbuffer))(pyobject, &bufinfo, PyBUF_WRITABLE);
+    if ((*(bufprocs->bf_getbuffer))(pyobject, &bufinfo, PyBUF_WRITABLE) != 0) {
+      // bufinfo is not filled in, so there is nothing to release
+      PyErr_Clear();
+      return 0;
+    }
     buf = (char*)bufinfo.buf;
     Py_ssize_t buflen = bufinfo.len;
     PyBuffer_Release(&bufinfo);
@@ -1703,7 +1707,10 @@ bool cpyrt::Utility::IncludePython() {
 
         // utilities from the cpyrt public API
         "#include \"cpyrt/DispatchPtr.h\"\n"
-        "#include \"cpyrt/PyException.h\"\n");
+        "#include \"cpyrt/PyException.h\"\n"
+
+        // used by the generated callback code
+        "#include <vector>\n");
     includesDone = okay;
   }
 

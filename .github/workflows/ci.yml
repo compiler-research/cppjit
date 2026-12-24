@@ -17,15 +17,14 @@ concurrency:
 
 jobs:
   build-test:
-    name: ${{ matrix.os }}/llvm${{ matrix.llvm }}/py${{ matrix.py }}/c++${{ matrix.cxx }}${{ matrix.vg && '/vg' || '' }}${{ matrix.flavor == 'cling' && '/cling' || '' }}
+    name: ${{ matrix.host || matrix.os }}${{ matrix.runs-on && '/self-hosted' || '' }}/llvm${{ matrix.llvm }}/py${{ matrix.py }}/c++${{ matrix.cxx }}${{ matrix.vg && '/vg' || '' }}${{ matrix.dbg && '/dbg' || '' }}${{ matrix.flavor == 'cling' && '/cling' || '' }}
     strategy:
       fail-fast: false
       # LLVM 23 is the primary target: every supported Python on ubuntu and
       # macOS, a C++23 cell (test_cpp23features runs only there), a valgrind
-      # cell, and a cling cell. Linux uses the llvm-release recipe. Arm macOS
-      # uses brew llvm@23. The Intel runner has no llvm@23 formula. Its brew
-      # cell stays on LLVM 22, and a recipe cell covers 23. The cling cell
-      # stays on LLVM 22. Breadth (C++17, LLVM 22, and arm) lives in nightly.
+      # cell, and a cling cell. Linux uses the llvm-release recipe, macOS brew
+      # llvm@23. The cling cell stays on LLVM 22. Breadth (C++17, LLVM 22, and
+      # arm) lives in nightly.
       matrix:
         include:
           - { os: ubuntu-24.04,   llvm: '23', flavor: '',     py: '3.14', cxx: '20', vg: true }
@@ -33,11 +32,11 @@ jobs:
           - { os: ubuntu-24.04,   llvm: '23', flavor: '',     py: '3.14', cxx: '23' }
           - { os: ubuntu-24.04,   llvm: '23', flavor: '',     py: '3.13', cxx: '20' }
           - { os: ubuntu-24.04,   llvm: '23', flavor: '',     py: '3.12', cxx: '20' }
-          - { os: macos-26,       llvm: '23', flavor: system, py: '3.14', cxx: '20' }
-          - { os: macos-26,       llvm: '23', flavor: '',     py: '3.13', cxx: '20' }
-          - { os: macos-26,       llvm: '23', flavor: system, py: '3.12', cxx: '20' }
-          - { os: macos-26-intel, llvm: '22', flavor: system, py: '3.14', cxx: '20' }
-          - { os: macos-26-intel, llvm: '23', flavor: '',     py: '3.12', cxx: '20' }
+          # The cpython-debug recipe, with asserts on: catches misuse of the C API.
+          - { os: ubuntu-24.04,   llvm: '23', flavor: '',     py: '3.14.3', cxx: '20', dbg: true }
+          - { os: macos-26,       llvm: '23', flavor: system, py: '3.14', cxx: '20', runs-on: '["self-hosted", "macOS", "ARM64"]', host: macos-27 }
+          - { os: macos-26,       llvm: '23', flavor: '',     py: '3.13', cxx: '20', runs-on: '["self-hosted", "macOS", "ARM64"]', host: macos-27 }
+          - { os: macos-26,       llvm: '23', flavor: system, py: '3.12', cxx: '20', runs-on: '["self-hosted", "macOS", "ARM64"]', host: macos-27 }
           # cling backend, against the cached llvm-root (cling-llvm22) recipe cell.
           - { os: ubuntu-24.04,   llvm: '22', flavor: cling,  flavor_version: cling-llvm22, py: '3.14', cxx: '20' }
     uses: compiler-research/ci-workflows/.github/workflows/cppjit.yml@main
@@ -47,13 +46,16 @@ jobs:
       cppjit-repo: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
       cppjit-ref: ${{ github.event.pull_request.head.sha || github.sha }}
       os: ${{ matrix.os }}
+      runs-on: ${{ matrix.runs-on || '' }}
       llvm-version: ${{ matrix.llvm }}
       llvm-flavor: ${{ matrix.flavor }}
       llvm-flavor-version: ${{ matrix.flavor_version || '' }}
       python-version: ${{ matrix.py }}
       cxx-standard: ${{ matrix.cxx }}
       valgrind: ${{ matrix.vg || false }}
-      run-xfail-crashing-tests: true
+      debug-python: ${{ matrix.dbg || false }}
+      # The crash sweep only reports; the debug cell is there to gate.
+      run-xfail-crashing-tests: ${{ !matrix.dbg }}
 
   # Each developer flow -- the pinned default and the CPPINTEROP_SOURCE_DIR and
   # CppInterOp_DIR overrides -- must configure a persistent build directory
@@ -73,7 +75,7 @@ jobs:
           os: ubuntu-24.04
       - name: Prepare a CppInterOp for the override flows
         run: |
-          pin=$(sed -n 's/.*CPPINTEROP_GIT_TAG "\([0-9a-f]*\)".*/\1/p' CMakeLists.txt)
+          pin=$(sed -n 's/.*CPPINTEROP_GIT_TAG "\([^"]*\)".*/\1/p' CMakeLists.txt)
           git clone https://github.com/compiler-research/CppInterOp.git "$RUNNER_TEMP/cppinterop"
           git -C "$RUNNER_TEMP/cppinterop" checkout "$pin"
           # Configure only, so CppInterOp_DIR resolves to a package config.

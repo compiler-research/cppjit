@@ -73,7 +73,7 @@ def _llvm_L_rpath():
 _LTO_JOBS = 16
 
 # LTO opt level for the bitcode-archive link governs the STACK FRAME SIZE of
-# clang's own code inside libclangCppInterOp.so: at O0 its recursive constexpr
+# clang's own code inside libCppInterOp.so: at O0 its recursive constexpr
 # evaluator gets fat frames and overflows the 8 MiB stack at JIT time on heavily
 # templated code (e.g. Fastor). A per-consumer build setting (:lto_opt_level in
 # CppInterOp/BUILD.bazel), not baked in: O0 keeps the standalone link fast, while
@@ -106,7 +106,7 @@ def _llvm_plugin():
         ]
     return []
 
-# libclangCppInterOp.so links self-contained from the static clang+LLVM archives
+# libCppInterOp.so links self-contained from the static clang+LLVM archives
 # (no libclang-cpp.so dylib), mirroring CMake's DISABLE_LLVM_LINK_LLVM_DYLIB: one
 # static copy of every symbol so nothing double-registers when it's dlopen'd.
 # --start-group resolves the ~100 archives' mutual refs. The --system-libs

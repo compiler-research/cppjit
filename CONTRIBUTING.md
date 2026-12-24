@@ -45,10 +45,15 @@ editable pip install with a persistent build directory gives incremental
 rebuilds, and the CMake build stages the Python package under `<build>/python`
 for use through `PYTHONPATH`.
 
-cppjit pins a compatible CppInterOp commit in `CMakeLists.txt`
-(`CPPINTEROP_GIT_TAG`). To work on both projects at once, clone CppInterOp
-next to cppjit and pass `CPPINTEROP_SOURCE_DIR`, as the README describes. The
-local checkout then overrides the pinned tag.
+cppjit builds CppInterOp's main branch (`CPPINTEROP_GIT_TAG` in
+`CMakeLists.txt`). To work on both projects at once, clone CppInterOp next to
+cppjit and pass `CPPINTEROP_SOURCE_DIR`, as the README describes; the local
+checkout is then used instead.
+
+A change that needs both projects is a pair of PRs from branches of the same
+name in your forks of CppInterOp and cppjit: CI builds each PR against the
+other. Merge the CppInterOp PR first, then the cppjit one: until then, cppjit
+on main is built against a CppInterOp it does not fit.
 
 ## Running the checks locally
 

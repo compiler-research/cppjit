@@ -16,15 +16,10 @@
       ];
       forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
-      # The CppInterOp pin comes from CMakeLists.txt; only the hash needs bumping
-      # with it (the source is named after the revision, so a stale hash fails).
-      cppinteropRev =
-        let
-          m = builtins.match ".*set\\(CPPINTEROP_GIT_TAG \"([0-9a-f]+)\".*" (
-            builtins.readFile ./CMakeLists.txt
-          );
-        in
-        if m == null then throw "CPPINTEROP_GIT_TAG not found in CMakeLists.txt" else builtins.head m;
+      # The CMake build follows CppInterOp's main branch; a flake needs a fixed
+      # revision and its hash, so this one is pinned. Bump both together (the
+      # source is named after the revision, so a stale hash fails).
+      cppinteropRev = "a893a842d1cda9663793d4032f12dc8026cfaf88";
       cppinteropHash = "sha256-R9p0crvSx8ZXfLry8BGMBID56PBE6fxdT5cuhn330HI=";
 
       # Supported LLVMs (CPPJIT_LLVM_VERSION_MIN/_MAX); the newest is the default.
