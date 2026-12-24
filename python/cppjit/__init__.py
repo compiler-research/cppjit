@@ -69,8 +69,10 @@ from types import ModuleType
 from . import _cpython_cppjit, _typemap
 from ._cpython_cppjit import (
     _begin_capture_stderr,
+    _drop_error,
     _end_capture_stderr,
     _error_message,
+    _error_text,
 )
 from ._version import __version__ as __version__
 
@@ -221,8 +223,13 @@ class _stderr_capture(object):
 def cppdef(src, verbose=True):
     """Declare C++ source <src> to Cling."""
     with _stderr_capture() as err:
-        errcode = gbl.Cpp.Declare(src, not verbose)
-    if not errcode == 0 or err.err:
+        result = gbl.Cpp.Declare(src, not verbose)
+    # Why it failed goes into the exception: stderr is being captured here.
+    if not result.ok():
+        raise SyntaxError(
+            "Failed to parse the given C++ code%s%s" % (_error_text(result), err.err)
+        )
+    if err.err:
         if "warning" in err.err.lower() and "error" not in err.err.lower():
             warnings.warn(err.err, SyntaxWarning)
             return True
@@ -238,16 +245,15 @@ def cppexec(stmt):
     # capture stderr, but note that Process could legitimately be writing to
     # std::cerr, in which case the captured output needs to be printed as normal
     with _stderr_capture() as err:
-        errcode = ctypes.c_int(0)
+        result = None
         try:
-            errcode = gbl.Cpp.Process(stmt)
+            result = gbl.Cpp.Process(stmt)
         except Exception as e:
             sys.stderr.write("%s\n\n" % str(e))
-            if not errcode.value:
-                errcode.value = 1
 
-    if not errcode == 0:
-        raise SyntaxError("Failed to parse the given C++ code%s" % err.err)
+    if result is None or not result.ok():
+        why = "" if result is None else _error_text(result)
+        raise SyntaxError("Failed to parse the given C++ code%s%s" % (why, err.err))
     elif err.err and err.err[1:] != "\n":
         sys.stderr.write(err.err[1:])
 
@@ -255,7 +261,10 @@ def cppexec(stmt):
 
 
 def evaluate(input):
-    box = gbl.Cpp.Evaluate(input)
+    result = gbl.Cpp.Evaluate(input)
+    if not _drop_error(result, echo=True):
+        return ~0
+    box = result.value()
     # Truthy sentinel: skips Box::convertTo's UB-on-K_Unspecified arm.
     if box.getKind() == gbl.Cpp.Box.K_Unspecified:
         return ~0
@@ -293,24 +302,30 @@ def load_library(name):
 def include(header):
     """Load (and JIT) header file <header> into Cling."""
     with _stderr_capture() as err:
-        errcode = gbl.Cpp.Declare('#include "%s"' % header, False)
-    if not errcode == 0:
-        raise ImportError('Failed to load header file "%s"%s' % (header, err.err))
+        result = gbl.Cpp.Declare('#include "%s"' % header, False)
+    if not result.ok():
+        raise ImportError(
+            'Failed to load header file "%s"%s%s'
+            % (header, _error_text(result), err.err)
+        )
     return True
 
 
 def c_include(header):
     """Load (and JIT) header file <header> into Cling."""
     with _stderr_capture() as err:
-        errcode = gbl.Cpp.Declare(
+        result = gbl.Cpp.Declare(
             """extern "C" {
                                     #include "%s"
                                     }"""
             % header,
             False,
         )
-    if not errcode == 0:
-        raise ImportError('Failed to load header file "%s"%s' % (header, err.err))
+    if not result.ok():
+        raise ImportError(
+            'Failed to load header file "%s"%s%s'
+            % (header, _error_text(result), err.err)
+        )
     return True
 
 

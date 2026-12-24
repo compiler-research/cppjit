@@ -2,6 +2,7 @@
 
 import ctypes
 import importlib.util
+import sys
 
 from . import _stdcpp_fix  # noqa: F401
 
@@ -21,7 +22,9 @@ __all__ = [
     "_backend",
     "_begin_capture_stderr",
     "_end_capture_stderr",
+    "_drop_error",
     "_error_message",
+    "_error_text",
 ]
 
 
@@ -179,6 +182,23 @@ def _error_message(result):
     return msg.decode(errors="replace") if isinstance(msg, bytes) else str(msg)
 
 
+def _error_text(result):
+    """The message of the error of a CppInterOp Result after a newline, for the
+    text of an exception; "" without an error."""
+    return "" if result.ok() else "\n" + _error_message(result)
+
+
+def _drop_error(result, echo=False):
+    """Drop the error of a CppInterOp Result and say whether there was none.
+    With echo, the message goes to sys.stderr; where stderr is captured, put
+    it into the exception instead (see _error_text)."""
+    if result.ok():
+        return True
+    if echo:
+        sys.stderr.write(_error_message(result) + "\n")
+    return False
+
+
 # - add to the dynamic path as needed -----------------------------------------
 import os  # noqa: E402
 
@@ -221,7 +241,7 @@ def load_reflection_info(name):
     result = Cpp.LoadLibrary(name, True)
     if name.endswith("Dict.so"):
         header = name[:-7] + ".h"
-        Cpp.Declare('#include "' + header + '"', False)
+        _drop_error(Cpp.Declare('#include "' + header + '"', False), echo=True)
 
     if not result.ok():
         raise RuntimeError(

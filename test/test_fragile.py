@@ -524,7 +524,6 @@ class TestFRAGILE:
 
         assert capture.str() == "Hello, World\n"
 
-    @mark.xfail(condition=IS_CLANG_REPL, reason="Fails with ClangRepl")
     def test21_failing_cppcode(self):
         """Check error behavior of failing C++ code"""
 
@@ -781,6 +780,49 @@ class TestFRAGILE:
             gbl.nothing.check()  # raises error
         with raises(ReferenceError, match=r"^no C\+\+ object available$"):
             gbl.nothing.check(0, 1)  # raises error
+
+    def test33_cppdef_error_in_exception(self):
+        """A failing cppdef says its compiler error in the SyntaxError"""
+
+        import cppjit
+
+        with raises(SyntaxError) as e:
+            cppjit.cppdef("int fragile_error_in_exception = ;")
+        assert "error: expected expression" in str(e.value)
+
+    def test34_enum_constant_reads_silently(self, capfd):
+        """Reading an enum constant prints nothing"""
+
+        import cppjit
+
+        cppjit.cppdef("""\
+        enum fragile_Silent { fragile_kSilentA = 1 };
+        namespace fragile_silent { enum E { kB = 2 }; }
+        struct fragile_SilentS { enum E { kC = 3 }; };""")
+
+        gbl = cppjit.gbl
+        capfd.readouterr()
+        assert gbl.fragile_kSilentA == 1
+        assert gbl.fragile_silent.kB == 2
+        assert gbl.fragile_SilentS.kC == 3
+        assert capfd.readouterr().err == ""
+
+    def test35_body_error_said_once(self, capfd):
+        """A body that does not compile is said once, however often it is called"""
+
+        import cppjit
+
+        capfd.readouterr()
+        cppjit.cppdef("""\
+        template <class T> struct fragile_BadBody {
+          int f() { return T::missing; }
+        };""")
+
+        b = cppjit.gbl.fragile_BadBody[int]()
+        for _ in range(3):
+            with raises(Exception, match="failed to resolve function"):
+                b.f()
+        assert capfd.readouterr().err.count("cannot be used prior to '::'") == 1
 
 
 class TestSIGNALS:
