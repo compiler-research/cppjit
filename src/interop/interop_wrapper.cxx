@@ -10,6 +10,11 @@
 // Bindings
 #include "cppjit_interop.h"
 
+// cppjit's own errors, next to CppInterOp's; this source of libcppjit defines
+// their guard symbol.
+#define CPPJIT_DEFINE_ABI_BREAKING_CHECKS
+#include "cppjit/Error.h"
+
 using namespace cppjit;
 #include "callcontext.h"
 
@@ -226,7 +231,14 @@ static void configureInterpreter(const InterOpPaths& Paths) {
 
   for (const std::string& dir : Paths.IncludeDirs)
     Cpp::AddIncludePath(dir.c_str());
-  Cpp::LoadLibrary("libstdc++", /* lookup= */ true);
+  // A startup step that cppjit can do without: say why, as before.
+  if (Cpp::Result<void, Cpp::Error> R =
+          Cpp::LoadLibrary("libstdc++", /* lookup= */ true);
+      !R.ok()) {
+    std::fprintf(stderr, "cppjit: libstdc++ not loaded: %s\n",
+                 R.message().c_str());
+    std::fflush(stderr);
+  }
 }
 
 static bool preloadHeaders() {
@@ -524,6 +536,17 @@ static bool is_identifier(std::string_view s) {
          std::all_of(s.begin() + 1, s.end(), is_valid_body);
 };
 
+// The type of a value literal that names no type, such as the false of
+// _Node_iterator<..., false, false>.
+static cppjit::Result<interop::TCppType_t>
+LiteralType(const std::string& name) {
+  if (name == "true" || name == "false")
+    return Cpp::GetType("bool");
+  if (name == "nullptr")
+    return Cpp::GetType("nullptr_t", Cpp::GetNamed("std"));
+  return cppjit::LookupError::NotALiteral;
+}
+
 // returns true if no new type was added.
 bool interop::AppendTypesSlow(const std::string& name,
                               std::vector<Cpp::TemplateArgInfo>& types,
@@ -661,13 +684,8 @@ interop::TCppType_t interop::GetType(const std::string& name,
   // map them to their underlying type directly so the per-chunk
   // fallback in AppendTypesSlow gets a real type without paying
   // the trampoline cost.
-  if (is_identifier(name)) {
-    if (name == "true" || name == "false")
-      return Cpp::GetType("bool");
-    if (name == "nullptr")
-      return Cpp::GetType("nullptr_t", Cpp::GetNamed("std"));
-    return nullptr;
-  }
+  if (is_identifier(name))
+    return LiteralType(name).value_or(nullptr);
 
   if (!enable_slow_lookup) {
     if (name.find("::") != std::string::npos)
@@ -1574,9 +1592,9 @@ bool interop::IsStaticTemplate(TCppScope_t scope, const std::string& name) {
   return is_static;
 }
 
-interop::TCppMethod_t interop::GetMethodTemplate(TCppScope_t scope,
-                                                 const std::string& name,
-                                                 const std::string& proto) {
+Cpp::Result<interop::TCppMethod_t, Cpp::Error>
+interop::GetMethodTemplate(TCppScope_t scope, const std::string& name,
+                           const std::string& proto) {
   std::string pureName;
   std::string explicit_params;
   std::vector<interop::TCppMethod_t> unresolved_candidate_methods;
@@ -1594,11 +1612,10 @@ interop::TCppMethod_t interop::GetMethodTemplate(TCppScope_t scope,
   std::vector<Cpp::TemplateArgInfo> templ_params;
   interop::AppendTypesSlow(proto, arg_types, scope);
   interop::AppendTypesSlow(explicit_params, templ_params, scope);
-  interop::TCppMethod_t cppmeth = nullptr;
-  std::vector<Cpp::FuncRef> ambiguous_candidates;
-  cppmeth =
-      Cpp::BestOverloadFunctionMatch(unresolved_candidate_methods, templ_params,
-                                     arg_types, ambiguous_candidates);
+  Cpp::Result<Cpp::FuncRef, Cpp::Error> Best = Cpp::BestOverloadFunctionMatch(
+      unresolved_candidate_methods, templ_params, arg_types);
+  if (Best.ok())
+    return TCppMethod_t(Best.value().data);
 
   // If overload resolution failed but explicit template arguments were
   // supplied, fall back to direct template-argument substitution: ask Sema
@@ -1608,19 +1625,18 @@ interop::TCppMethod_t interop::GetMethodTemplate(TCppScope_t scope,
   // gives back exactly the viable specialisation. The wrapper-side argument
   // conversion then handles e.g. taking the address of an instance when the
   // substituted parameter is a pointer.
-  if (!cppmeth && !templ_params.empty()) {
+  if (!templ_params.empty()) {
     for (const auto& cand : unresolved_candidate_methods) {
-      if (Cpp::DeclRef spec = Cpp::InstantiateTemplate(
-              TCppScope_t(cand.data), templ_params.data(), templ_params.size(),
-              /*instantiate_body=*/false)) {
-        cppmeth = spec.data;
-        break;
-      }
+      Cpp::Result<Cpp::DeclRef, Cpp::Error> Spec = Cpp::InstantiateTemplate(
+          TCppScope_t(cand.data), templ_params.data(), templ_params.size(),
+          /*instantiate_body=*/false);
+      if (Spec.ok())
+        return TCppMethod_t(Spec.value().data);
     }
   }
 
-  return TCppMethod_t(cppmeth.data);
-  // if it fails, use Sema to propogate info about why it failed (DeductionInfo)
+  // Why overload resolution found nothing: the caller raises it.
+  return Best.error();
 }
 
 static inline std::string type_remap(const std::string& n1,
@@ -1683,12 +1699,10 @@ interop::TCppMethod_t interop::GetGlobalOperator(TCppScope_t scope,
     else
       return nullptr;
   }
-  std::vector<Cpp::FuncRef> ambiguous_candidates;
-  interop::TCppMethod_t cppmeth = Cpp::BestOverloadFunctionMatch(
-      overloads, {}, arg_types, ambiguous_candidates);
-  if (cppmeth)
-    return cppmeth;
-  return nullptr;
+  // A probe: without a match, Python tries the reflected operator and its own
+  // fallbacks, so the reason is not raised.
+  return Cpp::BestOverloadFunctionMatch(overloads, {}, arg_types)
+      .value_or(nullptr);
 }
 
 // method properties ---------------------------------------------------------
@@ -1735,7 +1749,8 @@ void interop::GetDatamembers(TCppScope_t scope,
 
 bool interop::CheckDatamember(TCppScope_t scope, const std::string& name) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return (bool)Cpp::LookupDatamember(name, scope);
+  // A miss is an answer here, not an error.
+  return Cpp::LookupDatamember(name, scope).ok();
 }
 
 bool interop::IsLambdaClass(TCppType_t type) {
@@ -1886,9 +1901,9 @@ long long interop::GetEnumDataValue(TCppScope_t scope) {
   return Cpp::GetEnumConstantValue(scope);
 }
 
-interop::TCppScope_t interop::InstantiateTemplate(TCppScope_t tmpl,
-                                                  Cpp::TemplateArgInfo* args,
-                                                  size_t args_size) {
+Cpp::Result<interop::TCppScope_t, Cpp::Error>
+interop::InstantiateTemplate(TCppScope_t tmpl, Cpp::TemplateArgInfo* args,
+                             size_t args_size) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
   return Cpp::InstantiateTemplate(tmpl, args, args_size,
                                   /*instantiate_body=*/false);

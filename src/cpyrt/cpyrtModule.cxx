@@ -274,22 +274,24 @@ static PyObject* MakeCppTemplateClass(PyObject* /* self */, PyObject* args) {
   if (PyErr_Occurred())
     return nullptr;
 
-  interop::TCppScope_t scope =
+  Cpp::Result<interop::TCppScope_t, Cpp::Error> scope =
       interop::InstantiateTemplate(tmpl, types.data(), types.size());
   for (Cpp::TemplateArgInfo i : types) {
     if (i.m_IntegralValue)
       std::free((void*)i.m_IntegralValue);
   }
 
-  if (!scope) {
+  if (!scope.ok()) {
+    // What C++ says about it, such as Clang's diagnostics.
     PyErr_Format(PyExc_TypeError,
-                 "Template instantiation failed: '%s' with args: '%s\n'",
+                 "Template instantiation failed: '%s' with args: '%s':\n%s",
                  interop::GetScopedFinalName(tmpl).c_str(),
-                 PyUnicode_AsUTF8(PyObject_Repr(args)));
+                 PyUnicode_AsUTF8(PyObject_Repr(args)),
+                 scope.message().c_str());
     return nullptr;
   }
 
-  return CreateScopeProxy(scope);
+  return CreateScopeProxy(*scope);
 }
 
 //----------------------------------------------------------------------------

@@ -65,6 +65,32 @@ set(INTEROP_SOURCES
 )
 
 add_library(cppjit SHARED ${CPYRT_SOURCES} ${INTEROP_SOURCES})
+
+# cppjit's own configuration of CppInterOp/Result.h (src/interop/cppjit/
+# Error.h), whose ABI-breaking checks may differ from CppInterOp's; chosen as
+# CppInterOp chooses its own.
+set(CPPJIT_ABI_BREAKING_CHECKS WITH_ASSERTS CACHE STRING
+    "ABI-breaking checks: WITH_ASSERTS, FORCE_ON or FORCE_OFF")
+set_property(CACHE CPPJIT_ABI_BREAKING_CHECKS PROPERTY STRINGS
+    WITH_ASSERTS FORCE_ON FORCE_OFF)
+if(CPPJIT_ABI_BREAKING_CHECKS STREQUAL "WITH_ASSERTS")
+    string(TOUPPER "${CMAKE_BUILD_TYPE}" _cppjit_build_type)
+    if("${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${_cppjit_build_type}}"
+        MATCHES "(^| )[-/]D *NDEBUG( |$)")
+        set(CPPJIT_ENABLE_ABI_BREAKING_CHECKS 0)
+    else()
+        set(CPPJIT_ENABLE_ABI_BREAKING_CHECKS 1)
+    endif()
+elseif(CPPJIT_ABI_BREAKING_CHECKS STREQUAL "FORCE_ON")
+    set(CPPJIT_ENABLE_ABI_BREAKING_CHECKS 1)
+elseif(CPPJIT_ABI_BREAKING_CHECKS STREQUAL "FORCE_OFF")
+    set(CPPJIT_ENABLE_ABI_BREAKING_CHECKS 0)
+else()
+    message(FATAL_ERROR "CPPJIT_ABI_BREAKING_CHECKS is WITH_ASSERTS, "
+        "FORCE_ON or FORCE_OFF, not '${CPPJIT_ABI_BREAKING_CHECKS}'")
+endif()
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/interop/cppjit/Config.h.cmake
+    ${CMAKE_CURRENT_BINARY_DIR}/include/cppjit/Config.h)
 if(CPPJIT_INTEROP_BUNDLED)
     add_dependencies(cppjit CppInterOp)
 endif()
@@ -73,6 +99,9 @@ endif()
 # back to the install prefix (see cppinterop_paths()); the clang major
 # names the versioned compiler probed for the runtime resource dir.
 target_compile_definitions(cppjit PRIVATE
+    # CppInterOp is loaded through Dispatch.h, not linked: LoadDispatchAPI()
+    # checks its ABI-breaking checks (see Result.h).
+    CPPINTEROP_DISPATCH_CLIENT
     CPPINTEROP_INSTALL_PREFIX="${CPPINTEROP_INSTALL_PREFIX}"
     CPPINTEROP_LIBRARY="${CPPJIT_INTEROP_LIBRARY}"
     CPPINTEROP_INCLUDE_DIR="${CPPJIT_INTEROP_RUNTIME_INCLUDES}"
@@ -87,6 +116,7 @@ target_include_directories(cppjit PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/cpyrt
     ${CMAKE_CURRENT_SOURCE_DIR}/src/interop
+    ${CMAKE_CURRENT_BINARY_DIR}/include
     ${CPPJIT_INTEROP_COMPILE_INCLUDES}
     ${Python_INCLUDE_DIRS}
 )
@@ -94,6 +124,11 @@ target_include_directories(cppjit PRIVATE
 target_compile_options(cppjit PRIVATE
     -Wall -Wno-strict-aliasing -Wno-register
 )
+# Inline functions are hidden, as in LLVM's build: each library keeps its
+# own copy of Result.h's inline functions instead of exporting them.
+if(NOT MSVC)
+    target_compile_options(cppjit PRIVATE -fvisibility-inlines-hidden)
+endif()
 
 if(CMAKE_COMPILER_IS_GNUCXX)
     target_link_options(cppjit PRIVATE -Wl,-Bsymbolic-functions)

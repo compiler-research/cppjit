@@ -328,8 +328,9 @@ bool IsTemplatedMethod(TCppMethod_t method);
 RPY_EXPORTED
 bool IsStaticTemplate(TCppScope_t scope, const std::string& name);
 RPY_EXPORTED
-TCppMethod_t GetMethodTemplate(TCppScope_t scope, const std::string& name,
-                               const std::string& proto);
+Cpp::Result<TCppMethod_t, Cpp::Error>
+GetMethodTemplate(TCppScope_t scope, const std::string& name,
+                  const std::string& proto);
 RPY_EXPORTED
 void GetClassOperators(TCppScope_t klass, const std::string& opname,
                        std::vector<TCppMethod_t>& operators);
@@ -401,8 +402,9 @@ RPY_EXPORTED
 long long GetEnumDataValue(TCppScope_t scope);
 
 RPY_EXPORTED
-TCppScope_t InstantiateTemplate(TCppScope_t tmpl, Cpp::TemplateArgInfo* args,
-                                size_t args_size);
+Cpp::Result<TCppScope_t, Cpp::Error>
+InstantiateTemplate(TCppScope_t tmpl, Cpp::TemplateArgInfo* args,
+                    size_t args_size);
 
 RPY_EXPORTED
 void DumpScope(TCppScope_t scope);

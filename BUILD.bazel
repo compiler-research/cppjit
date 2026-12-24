@@ -107,6 +107,24 @@ filegroup(
     ],
 )
 
+# CMAKE: cppjit/Config.h, the check mode of cppjit's own Result.h
+# configuration, as CMake writes it for CPPJIT_ABI_BREAKING_CHECKS=
+# WITH_ASSERTS: on unless the build defines NDEBUG, as the opt mode does.
+config_setting(
+    name = "compilation_mode_opt",
+    values = {"compilation_mode": "opt"},
+)
+
+genrule(
+    name = "cppjit_config_h",
+    srcs = ["src/interop/cppjit/Config.h.cmake"],
+    outs = ["src/interop/cppjit/Config.h"],
+    cmd = "sed -e 's|^#cmakedefine01 \\(.*\\)$$|#define \\1 " + select({
+        ":compilation_mode_opt": "0",
+        "//conditions:default": "1",
+    }) + "|' $< > $@",
+)
+
 # One merged library, mirroring CMake's single `add_library(cppjit SHARED ...)`:
 # every src/cpyrt/*.cxx plus the two interop translation units.
 cc_library(
@@ -116,7 +134,11 @@ cc_library(
         "src/cpyrt/*.h",
         "src/cpyrt/*.inc",
         "src/interop/*.h",
-    ]) + ["@cppinterop//:headers"],
+        "src/interop/cppjit/*.h",
+    ]) + [
+        ":cppjit_config_h",
+        "@cppinterop//:headers",
+    ],
     copts = BASE_COPTS + [
         # BASE_COPTS sets -fno-exceptions/-fno-rtti; both halves need them
         # (throw std::runtime_error / PyException, typeid for AutoCastRTTI).
@@ -134,6 +156,10 @@ cc_library(
         "-DCPPINTEROP_INCLUDE_DIR='\"interop/include\"'",
         "-DCPPJIT_CLANG_MAJOR='\"" + LLVM_MAJOR + "\"'",
         "-DCPPJIT_CLANG_INCLUDE_DIR='\"interop/lib/clang/" + LLVM_MAJOR + "\"'",
+        # CMAKE: CppInterOp is loaded through Dispatch.h, not linked.
+        "-DCPPINTEROP_DISPATCH_CLIENT",
+        # CMAKE: inline functions are hidden, as in LLVM's build.
+        "-fvisibility-inlines-hidden",
         # CMAKE: -Wall -Wno-strict-aliasing -Wno-register.
         "-Wall",
         "-Wno-register",  # C++17 vs. Python headers

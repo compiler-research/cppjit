@@ -1469,6 +1469,49 @@ class TestTEMPLATES:
         assert "errpath::Buf" in msg
         assert "<unnamed>" not in msg
 
+    def test41_value_literal_template_arguments(self):
+        """true and false are template arguments; other plain names are not"""
+
+        import cppjit
+
+        cppjit.cppdef(
+            "namespace litargs { template <class T, bool B> struct Tag {"
+            " static constexpr bool value = B; }; }"
+        )
+
+        Tag = cppjit.gbl.litargs.Tag
+        assert Tag["int,false"].value is False
+        assert Tag["int,true"].value is True
+        with raises(TypeError):
+            Tag["int,not_a_literal"]
+
+    def test42_instantiation_error_says_why(self):
+        """a class template that does not instantiate raises Clang's reason"""
+
+        import cppjit
+
+        cppjit.cppdef(
+            "namespace insterr { template <class T> struct Bad {"
+            " typename T::type x; }; }"
+        )
+
+        with raises(TypeError) as e:
+            cppjit.gbl.insterr.Bad[int]
+        assert "has no members" in str(e.value)
+
+    def test43_overload_error_says_why(self):
+        """a template call that fits no candidate raises each reason"""
+
+        import cppjit
+
+        cppjit.cppdef(
+            "namespace ovlerr { template <class T> int same(T, T) { return 0; } }"
+        )
+
+        with raises(TypeError) as e:
+            cppjit.gbl.ovlerr.same(1, 2.5)
+        assert "conflicting deductions for T" in str(e.value)
+
 
 @mark.skipif((IS_MAC and IS_CLING), reason="setup class fails with OS X cling")
 class TestTEMPLATED_TYPEDEFS:

@@ -79,6 +79,53 @@ class TestBASICAPI:
             with raises(RuntimeError, match="libdlerrinvalid"):
                 cppjit.load_library(invalid)
 
+    def test03b_reason_compares_kind_and_number(self, capfd):
+        """Reason == reason checks the kind, whichever kind is compared first"""
+
+        import cppjit
+
+        Cpp = cppjit.gbl.Cpp
+
+        def check(why):
+            # first: cppyy would reuse this kind's operator== for every other one
+            assert not (why == Cpp.UsageError.InvalidArgument)  # also 1
+            assert why == Cpp.LookupError.NotFound
+            assert Cpp.LookupError.NotFound == why
+            assert not (why != Cpp.LookupError.NotFound)
+            assert not (Cpp.LookupError.NotFound != why)
+            assert why != Cpp.UsageError.InvalidArgument
+            assert Cpp.UsageError.InvalidArgument != why
+            assert not (why == Cpp.LookupError.Ambiguous)
+            # no reason of a kind is 0, as none is
+            assert not (why == Cpp.UsageError(0))
+            # not a C++ type: cppyy rejects reasonAs before Clang is involved,
+            # so stderr stays empty
+            for other in (1, None, "x"):
+                assert not (why == other)
+                assert why != other
+
+        # the reason() of a Result with an Error, a detail::ReasonView
+        with tempfile.TemporaryDirectory() as tpath:
+            result = Cpp.LoadLibrary(os.path.join(tpath, "libnone.so"), True)
+        assert not result.ok()
+        # a Result<T> made in C++: on macOS, cppjit does not convert a str
+        # to the std::string that LookupDatamember takes
+        cppjit.cppdef(
+            "Cpp::Result<int> test03b_member() { return Cpp::LookupError::NotFound; }"
+        )
+        member = cppjit.gbl.test03b_member()
+        assert not member.ok()
+        assert "::detail::ReasonView<" in type(result.reason()).__cpp_name__
+        assert "::Reason<" in type(member.reason()).__cpp_name__
+        capfd.readouterr()
+        check(result.reason())
+        # the reason() of a Result<T>, a Reason
+        check(member.reason())
+        assert capfd.readouterr().err == ""
+        # an enum that is not a reason: reasonAs raises TypeError
+        cppjit.cppdef("enum test03b_not_a_reason { test03b_one = 1 };")
+        assert not (member.reason() == cppjit.gbl.test03b_one)
+
     def test04_add_include_path(self):
         import cppjit
 
