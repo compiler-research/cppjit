@@ -1098,3 +1098,20 @@ class TestADVANCEDCPP:
         assert isinstance(obj3, ns.Visible3)
         assert obj3.value == 23
         assert obj3.z == 7
+
+    def test32_ostream_printing_prefers_exact_global_overload(self):
+        """An exact global operator<< is used over a std one for a base class"""
+
+        import cppjit
+
+        cppjit.cppdef("""\
+        #include <bitset>
+        #include <ostream>
+        namespace PrintExactGlobal {
+        struct Flags : std::bitset<4> {};
+        }
+        std::ostream& operator<<(std::ostream& os, const PrintExactGlobal::Flags&) {
+            return os << "Flags";
+        }""")
+
+        assert str(cppjit.gbl.PrintExactGlobal.Flags()) == "Flags"
