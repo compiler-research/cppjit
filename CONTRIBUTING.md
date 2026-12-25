@@ -170,5 +170,6 @@ workflows.
 
 ## License
 
-cppjit is distributed under the BSD-3-Clause-LBNL license. By contributing,
-you agree that your contributions are licensed under the same terms.
+By contributing to cppjit, you agree that your contributions will be licensed
+under the Apache License v2.0 with LLVM Exceptions. See
+[LICENSE.txt](LICENSE.txt).
