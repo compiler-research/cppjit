@@ -2,7 +2,7 @@
 #define CPYRT_COMMONDEFS_H
 
 // export macros for our own API
-// import/export (after precommondefs.h from PyPy)
+// import/export, modeled after precommondefs.h
 #ifdef _MSC_VER
 // Windows requires symbols to be explicitly exported
 #define CPYRT_EXPORT extern __declspec(dllexport)
