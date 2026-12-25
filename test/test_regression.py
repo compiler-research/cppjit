@@ -1794,3 +1794,72 @@ class TestREGRESSION:
             "assert max(blocks) - min(blocks) < 64, blocks\n"
         )
         subprocess.run([sys.executable, "-c", code], check=True)
+
+    def test59_function_pointer_overload_by_type(self):
+        """A C++ function matches a function pointer by type, not by spelling"""
+
+        import cppjit
+
+        cppjit.cppdef(r"""\
+        #include <cstddef>
+        #include <functional>
+        #include <string>
+        namespace FnPtrByType {
+            typedef int count_t;
+            int twice(count_t i) { return 2 * i; }
+            int call(int (*f)(int), int i) { return f(i); }
+
+            std::size_t length(const std::string& s) { return s.size(); }
+            std::size_t call_length(std::size_t (*f)(const std::string&), const char* s) {
+                return f(s);
+            }
+
+            int first(const int a[]) { return a[0]; }
+            int call_first(int (*f)(const int*)) { int i = 7; return f(&i); }
+
+            int pick(double) { return -1; }
+            int pick(int i) { return i; }
+
+            int twice_noexcept(int i) noexcept { return 2 * i; }
+            template <class T> T tmpl(T i) { return 4 * i; }
+            template <class T> T tmpl_noexcept(T i) noexcept { return 5 * i; }
+            int call_noexcept(int (*f)(int) noexcept, int i) { return f(i); }
+            int call_fn(std::function<int(int)> f, int i) { return f(i); }
+
+            long as_long(int i) { return i; }
+            template <class T> double half(T i) { return 0.5 * i; }
+
+            struct Base {
+                virtual ~Base() {}
+                virtual int apply(std::function<int(int)> f, int i) { return f(i); }
+            };
+            int call_apply(Base* b, int i) { return b->apply([](int j) { return 10 * j; }, i); }
+        }""")
+
+        ns = cppjit.gbl.FnPtrByType
+
+        assert ns.call(ns.twice, 3) == 6
+        assert ns.call_length(ns.length, "abcd") == 4
+        assert ns.call_first(ns.first) == 7
+        assert ns.call(ns.pick, 5) == 5
+        assert ns.call(ns.twice_noexcept, 3) == 6
+        assert ns.call(ns.tmpl, 3) == 12
+        assert ns.call(ns.tmpl[int], 3) == 12
+        assert ns.call(ns.tmpl_noexcept, 3) == 15
+        assert ns.call_noexcept(ns.tmpl_noexcept, 3) == 15
+        assert ns.call_fn(ns.tmpl, 3) == 12
+
+        with raises(TypeError):
+            ns.call_noexcept(ns.tmpl, 3)
+        with raises(TypeError):
+            ns.call(ns.as_long, 3)
+        with raises(TypeError):
+            ns.call(ns.half, 3)
+        with raises(TypeError):
+            ns.call(ns.half[int], 3)
+
+        class Derived(ns.Base):
+            def apply(self, f, i):
+                return f(i) + 1
+
+        assert ns.call_apply(Derived(), 3) == 31

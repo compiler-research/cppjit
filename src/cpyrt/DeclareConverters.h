@@ -448,8 +448,9 @@ public:
 // function pointers
 class FunctionPointerConverter : public Converter {
 public:
-  FunctionPointerConverter(const std::string& ret, const std::string& sig)
-      : fRetType(ret), fSignature(sig) {}
+  FunctionPointerConverter(interop::TCppType_t fn_type) : fFnType(fn_type) {
+    interop::GetFnTypeSigAsString(fn_type, fRetType, fSignature);
+  }
 
 public:
   bool SetArg(PyObject*, Parameter&, CallContext* = nullptr) override;
@@ -459,6 +460,7 @@ public:
   std::string GetFailureMsg() override { return "[FunctionPointerConverter]"; };
 
 protected:
+  interop::TCppType_t fFnType;
   std::string fRetType;
   std::string fSignature;
   bool fAllowCppInstance = false;
@@ -467,9 +469,9 @@ protected:
 // std::function
 class StdFunctionConverter : public FunctionPointerConverter {
 public:
-  StdFunctionConverter(Converter* cnv, const std::string& ret,
-                       const std::string& sig)
-      : FunctionPointerConverter(ret, sig), fConverter(cnv) {
+  StdFunctionConverter(Converter* cnv, interop::TCppType_t type)
+      : FunctionPointerConverter(interop::GetFnTypeFromStdFn(type)),
+        fConverter(cnv) {
     fAllowCppInstance = true;
   }
   StdFunctionConverter(const StdFunctionConverter&) = delete;

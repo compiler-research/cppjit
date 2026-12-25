@@ -1487,11 +1487,12 @@ bool interop::IsFunctionType(TCppType_t typ) {
 }
 
 bool interop::IsSimilarFnTypes(TCppType_t typ1, TCppType_t typ2) {
+  std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
   typ1 = Cpp::IsReferenceType(typ1) ? Cpp::GetNonReferenceType(typ1) : typ1;
   typ2 = Cpp::IsReferenceType(typ2) ? Cpp::GetNonReferenceType(typ2) : typ2;
   typ1 = Cpp::IsPointerType(typ1) ? Cpp::GetPointeeType(typ1) : typ1;
   typ2 = Cpp::IsPointerType(typ2) ? Cpp::GetPointeeType(typ2) : typ2;
-  return Cpp::IsSameType(typ1, typ2);
+  return Cpp::IsSameType(typ1, typ2) || Cpp::IsFunctionConversion(typ2, typ1);
 }
 
 std::string interop::GetDoxygenComment(TCppScope_t scope, bool strip_markers) {
