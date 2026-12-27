@@ -34,6 +34,9 @@ This release supports Python 3.12-3.14 and LLVM 21-22.
   not parse, for example on a host without a C++ toolchain.
 - Passing a non-contiguous numpy array where a pointer is expected raises a
   `TypeError` instead of possibly crashing.
+- Converting a `std::vector` of `char`, `wchar_t`, `char16_t` or `char32_t`,
+  or an empty `std::vector<void*>`, to a numpy array raises a `TypeError`
+  instead of crashing.
 
 ## Contributors
 
