@@ -1198,9 +1198,10 @@ interop::TCppScope_t interop::GetBaseScope(TCppScope_t klass,
   return Cpp::GetBaseClass(klass, ibase);
 }
 
-bool interop::IsSubclass(TCppScope_t derived, TCppScope_t base) {
+bool interop::IsSubclass(TCppScope_t derived, TCppScope_t base,
+                         bool check_access) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return Cpp::IsSubclass(derived, base);
+  return Cpp::IsSubclass(derived, base, check_access);
 }
 
 static std::set<std::string> gSmartPtrTypes = {
