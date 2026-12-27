@@ -1469,6 +1469,20 @@ class TestTEMPLATES:
         assert "errpath::Buf" in msg
         assert "<unnamed>" not in msg
 
+    def test41_python_complex_template_arg(self):
+        """Python complex maps to std::complex<double> as a template argument"""
+
+        import cppjit
+
+        cppjit.cppdef("""\
+        namespace ComplexTmpl { template <typename T> int width(T) { return sizeof(T); } }""")
+
+        assert (
+            cppjit.gbl.std.vector[complex].__cpp_name__
+            == "std::vector<std::complex<double>>"
+        )
+        assert cppjit.gbl.ComplexTmpl.width(1 + 2j) == 16
+
 
 @mark.skipif((IS_MAC and IS_CLING), reason="setup class fails with OS X cling")
 class TestTEMPLATED_TYPEDEFS:
