@@ -910,7 +910,9 @@ static PyObject* op_str(CPPInstance* self) {
       if (pretty) {
         const std::string& pv =
             *(std::string*)((CPPInstance*)pretty)->GetObject();
-        if (!pv.empty() && pv.find("@0x") == std::string::npos)
+        // an address or the generic fallback means no usable pretty printer
+        if (!pv.empty() && pv.find("@0x") == std::string::npos &&
+            pv != "{not representable}")
           result = PyUnicode_FromString(pv.c_str());
         Py_DECREF(pretty);
         if (result)
