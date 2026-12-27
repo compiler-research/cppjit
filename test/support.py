@@ -104,13 +104,6 @@ if "linux" in sys.platform:
     else:
         IS_LINUX_X86 = 1
 
-try:
-    import __pypy__  # noqa: F401
-
-    ispypy = True
-except ImportError:
-    ispypy = False
-
 import cppjit  # noqa: E402
 
 IS_CLANG_REPL = (

@@ -10,7 +10,6 @@ from support import (
     IS_MAC,
     IS_MAC_ARM,
     IS_VALGRIND,
-    ispypy,
     maxvalue,
     pylong,
     pyunicode,
@@ -1499,9 +1498,6 @@ class TestSTLMAP:
     def test07_map_cpp17_style(self):
         """C++17 style initialization of std::map"""
 
-        if ispypy:
-            skip("emulated class crash")
-
         import cppjit
 
         std = cppjit.gbl.std
@@ -1761,9 +1757,6 @@ class TestSTLARRAY:
 
         assert sum([v.px for v in a]) == pxsum
 
-        if ispypy:
-            raise RuntimeError("test fails with crash")
-
         # test assignment
         assert a[2]
         a[2] = gbl.ArrayTest.Point(6, 7)
@@ -1783,8 +1776,6 @@ class TestSTLARRAY:
 
         a = std.array["ArrayTest::Point*", 4]()
         assert len(a) == 4
-        if ispypy:
-            raise RuntimeError("test fails with crash")
         for i in range(len(a)):
             a[i] = ll[i]
             assert a[i].px == 13 * i
@@ -2333,9 +2324,6 @@ class TestSTLEXCEPTION:
     @mark.xfail(condition=IS_MAC_ARM, run=False, reason="Seg Faults on OSX-ARM")
     def test04_from_cpp(self):
         """Catch C++ exceptiosn from C++"""
-
-        if ispypy:
-            skip("currently terminates")
 
         import gc
 

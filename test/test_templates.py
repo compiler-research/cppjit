@@ -166,7 +166,7 @@ class TestTEMPLATES:
         std = cppjit.gbl.std
 
         s = std.ostringstream("(", std.ios_base.ate)
-        # Fails; wrong overload on PyPy, none on CPython
+        # Fails: no overload is found
         # s << "("
         cppjit.gbl.SomeNS.tuplify(s, 1, 4.0, "aap")
         assert s.str() == "(1, 4, aap, NULL)"

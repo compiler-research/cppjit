@@ -7,7 +7,6 @@ from support import (
     IS_MAC,
     IS_VALGRIND,
     IS_WINDOWS,
-    ispypy,
     setup_make,
 )
 
@@ -435,9 +434,6 @@ class TestLOWLEVEL:
 
     def test07_ctypes_pointer_types(self):
         """Use ctypes for pass-by-ptr/ptr-ptr"""
-
-        if ispypy:
-            skip("memory corruption")
 
         # See:
         #  https://docs.python.org/2/library/ctypes.html#fundamental-data-types

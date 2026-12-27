@@ -4,8 +4,8 @@
    that affect the features we get from system include files.
    It must not #include anything. */
 
-#ifndef __PYPY_PRECOMMONDEFS_H
-#define __PYPY_PRECOMMONDEFS_H
+#ifndef __CPPJIT_PRECOMMONDEFS_H
+#define __CPPJIT_PRECOMMONDEFS_H
 
 /* Define on Darwin to activate all library features */
 #define _DARWIN_C_SOURCE 1
@@ -43,17 +43,16 @@ typedef unsigned long Unsigned;
 /* All functions and global variables declared anywhere should use
    one of the following attributes:
 
-   RPY_EXPORTED:  the symbol is exported out of libpypy-c.so.
+   RPY_EXPORTED:  the symbol is exported out of the extension's shared
+                  library.
 
-   RPY_EXTERN:    the symbol is not exported out of libpypy-c.so, but
+   RPY_EXTERN:    the symbol is not exported out of the shared library, but
                   otherwise works like 'extern' by being available to
                   other C sources.
 
    static:        as usual, this means the symbol is local to this C file.
 
-   Don't use _RPY_HIDDEN directly.  For tests involving building a custom
-   .so, translator/tool/cbuild.py overrides RPY_EXTERN so that it becomes
-   equal to RPY_EXPORTED.
+   Don't use _RPY_HIDDEN directly.
 
    Any function or global variable declared with no attribute at all is
    a bug; please report or fix it.
@@ -69,6 +68,6 @@ typedef unsigned long Unsigned;
 #define RPY_EXTERN extern
 #endif
 
-#endif /* __PYPY_PRECOMMONDEFS_H */
+#endif /* __CPPJIT_PRECOMMONDEFS_H */
 
 /***** End of precommondefs.h *****/

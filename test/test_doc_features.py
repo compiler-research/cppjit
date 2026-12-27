@@ -9,7 +9,6 @@ from support import (
     IS_MAC_ARM,
     IS_VALGRIND,
     IS_WINDOWS,
-    ispypy,
     setup_make,
 )
 
@@ -457,9 +456,6 @@ namespace Namespace {
     )
     def test_exceptions(self):
         """Exception throwing and catching"""
-
-        if ispypy:
-            skip("throwing exceptions terminates the process")
 
         import cppjit
 
@@ -1293,7 +1289,7 @@ class TestTALKEXAMPLES:
     def test_exceptions(self):
         """Exceptions example"""
 
-        if ispypy or IS_WINDOWS:
+        if IS_WINDOWS:
             skip("throwing exceptions from the JIT terminates the process")
 
         import cppjit

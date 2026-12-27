@@ -2,15 +2,12 @@ import os
 import subprocess
 import sys
 
-from pytest import mark, skip
-from support import IS_LINUX_ARM, IS_MAC, ispypy
+from pytest import mark
+from support import IS_LINUX_ARM, IS_MAC
 
 
 class TestAPI:
     def setup_class(cls):
-        if ispypy:
-            skip("C++ API only available on CPython")
-
         import cppjit
 
         cppjit.include("cpyrt/API.h")

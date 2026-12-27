@@ -283,8 +283,7 @@ static int op_nonzero(CPPInstance* self) {
 
 //= cpyrt object explicit destruction =====================================
 static PyObject* op_destruct(CPPInstance* self) {
-  // User access to force deletion of the object. Needed in case of a true
-  // garbage collector (like in PyPy), to allow the user control over when
+  // User access to force deletion of the object, giving control over when
   // the C++ destructor is called. This method requires that the C++ object
   // is owned (no-op otherwise).
   op_dealloc_nofree(self);

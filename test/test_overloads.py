@@ -1,6 +1,6 @@
 import py
 from pytest import mark, raises, skip
-from support import IS_MAC, IS_MAC_ARM, IS_WINDOWS, ispypy, setup_make
+from support import IS_MAC, IS_MAC_ARM, IS_WINDOWS, setup_make
 
 currpath = py.path.local(__file__).dirpath()
 test_dct = str(currpath.join("cpp/overloadsDict"))
@@ -215,7 +215,7 @@ class TestOVERLOADS:
     def test10_overload_and_exceptions(self):
         """Prioritize reporting C++ exceptions from callee"""
 
-        if ispypy or IS_WINDOWS:
+        if IS_WINDOWS:
             skip("throwing exceptions from the JIT terminates the process")
 
         import cppjit

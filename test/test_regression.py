@@ -9,7 +9,6 @@ from support import (
     IS_MAC,
     IS_MAC_ARM,
     IS_WINDOWS,
-    ispypy,
 )
 
 
@@ -65,9 +64,6 @@ class TestREGRESSION:
 
     def test02_dir(self):
         """For the same reasons as test01_kdcraw, this used to crash."""
-
-        if ispypy:
-            skip("hangs (??) in pypy")
 
         import pydoc
 

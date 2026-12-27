@@ -60,22 +60,9 @@ import threading
 import warnings
 from types import ModuleType
 
-try:
-    import __pypy__  # noqa: F401
-
-    _ispypy = True
-except ImportError:
-    _ispypy = False
-
-from . import _typemap
-from ._version import __version__ as __version__
-
-# import separately instead of in the above try/except block for easier to
-# understand tracebacks
-if _ispypy:
-    raise ImportError("cppjit requires CPython; PyPy is not supported")
-from . import _cpython_cppjit
+from . import _cpython_cppjit, _typemap
 from ._cpython_cppjit import _begin_capture_stderr, _end_capture_stderr
+from ._version import __version__ as __version__
 
 # - lazy interpreter ----------------------------------------------------------
 # The interpreter starts on first use, so that set_cxx_standard() can run first.
@@ -334,37 +321,29 @@ def _setup_include_paths():
     )
     if os.path.exists(apipath):
         add_include_path(apipath)
-    elif _ispypy:
-        # possibly structured without 'pythonx.y' in path
-        apipath = os.path.dirname(apipath)
-        if os.path.exists(apipath) and os.path.exists(
-            os.path.join(apipath, "Python.h")
-        ):
-            add_include_path(apipath)
 
     # add access to the cpyrt dispatcher API headers, which install next to the
     # extension module; anchoring on the extension resolves editable and regular
     # installs alike. CPPJIT_API_PATH overrides ("none" disables the lookup).
-    if not _ispypy:
-        apipath_extra = os.environ.get("CPPJIT_API_PATH")
-        if apipath_extra:
-            if os.path.basename(apipath_extra) == "cpyrt":
-                apipath_extra = os.path.dirname(apipath_extra)
-        else:
-            spec = importlib.util.find_spec("cppjit.libcppjit")
-            if spec is not None and spec.origin:
-                apipath_extra = os.path.join(
-                    os.path.dirname(spec.origin), "interop", "include"
-                )
+    apipath_extra = os.environ.get("CPPJIT_API_PATH")
+    if apipath_extra:
+        if os.path.basename(apipath_extra) == "cpyrt":
+            apipath_extra = os.path.dirname(apipath_extra)
+    else:
+        spec = importlib.util.find_spec("cppjit.libcppjit")
+        if spec is not None and spec.origin:
+            apipath_extra = os.path.join(
+                os.path.dirname(spec.origin), "interop", "include"
+            )
 
-        if apipath_extra and apipath_extra.lower() != "none":
-            if os.path.isdir(os.path.join(apipath_extra, "cpyrt")):
-                add_include_path(apipath_extra)
-            else:
-                warnings.warn(
-                    "cpyrt API not found (tried: %s); set CPPJIT_API_PATH envar to the 'cpyrt' API directory to fix"
-                    % apipath_extra
-                )
+    if apipath_extra and apipath_extra.lower() != "none":
+        if os.path.isdir(os.path.join(apipath_extra, "cpyrt")):
+            add_include_path(apipath_extra)
+        else:
+            warnings.warn(
+                "cpyrt API not found (tried: %s); set CPPJIT_API_PATH envar to the 'cpyrt' API directory to fix"
+                % apipath_extra
+            )
 
     if os.getenv("CONDA_PREFIX"):
         # MacOS, Linux
@@ -517,10 +496,7 @@ def _ensure():
 
         py._set_backend(_backend)
 
-        if not _ispypy:
-            py.add_pythonization(_standard_pythonizations, "std")
-        # TODO: PyPy still has the old-style pythonizations, which require the
-        # full class name (not possible for std::tuple ...)
+        py.add_pythonization(_standard_pythonizations, "std")
 
         _install_smartptr_makers()
         _setup_include_paths()
