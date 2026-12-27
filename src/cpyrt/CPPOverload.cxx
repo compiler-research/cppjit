@@ -674,6 +674,9 @@ static PyObject* mp_vectorcall(CPPOverload* pymeth, PyObject* const* args,
   if (nMethods == 1) {
     if (!NoImplicit(&ctxt))
       ctxt.fFlags |= CallContext::kAllowImplicit; // no two rounds needed
+    // a caller (e.g. TemplateProxy) may have selected this overload through
+    // its own memoization, which needs verifying as the hashing may collide
+    ctxt.fFlags |= (pymeth->fFlags & CallContext::kMemoized);
     PyObject* result = methods[0]->Call(im_self, args, nargsf, kwds, &ctxt);
     return HandleReturn(pymeth, im_self, result, methods[0], args, nargsf,
                         kwds);
@@ -694,17 +697,19 @@ static PyObject* mp_vectorcall(CPPOverload* pymeth, PyObject* const* args,
   if (memoized_pc) {
     // it is necessary to enable implicit conversions as the memoized call may
     // be from such a conversion case; if the call fails, the implicit flag is
-    // reset below
+    // reset below; the converters are told that this is a memoized call, as
+    // the hashing may collide and some of them would otherwise not fail
     if (!NoImplicit(&ctxt))
       ctxt.fFlags |= CallContext::kAllowImplicit;
+    ctxt.fFlags |= CallContext::kMemoized;
     PyObject* result = memoized_pc->Call(im_self, args, nargsf, kwds, &ctxt);
     if (result)
       return HandleReturn(pymeth, im_self, result, memoized_pc, args, nargsf,
                           kwds);
 
     // fall through: python is dynamic, and so, the hashing isn't infallible
-    ctxt.fFlags &= ~(CallContext::kAllowImplicit | CallContext::kPyException |
-                     CallContext::kCppException);
+    ctxt.fFlags &= ~(CallContext::kAllowImplicit | CallContext::kMemoized |
+                     CallContext::kPyException | CallContext::kCppException);
     PyErr_Clear();
     ResetCallState(pymeth->fSelf, im_self);
   }
@@ -1002,6 +1007,38 @@ static PyMethodDef mp_methods[] = {
     {nullptr, nullptr, 0, nullptr}};
 
 } // unnamed namespace
+
+//= cpyrt signature hashing ===============================================
+uint64_t HashAnnotations(PyObject* pyfunc) {
+  // Hash the values of the __annotations__ of a Python callable in order, as
+  // they declare the C++ function type it converts to (see AnnotatedSignature).
+  PyObject* annot = PyObject_GetAttr(pyfunc, PyStrings::gAnnotations);
+  if (!annot) {
+    PyErr_Clear();
+    return 0;
+  }
+
+  uint64_t hash = 0;
+  if (PyDict_Check(annot)) {
+    Py_ssize_t pos = 0;
+    PyObject *key, *value;
+    while (PyDict_Next(annot, &pos, &key, &value)) {
+      // strings cache their hash, types hash by identity, generic aliases such
+      // as list[int] by content (a new object on each evaluation)
+      Py_hash_t h = PyObject_Hash(value);
+      if (h == -1) {
+        PyErr_Clear();
+        h = (Py_hash_t)(uintptr_t)value;
+      }
+      hash += (uint64_t)h;
+      hash += (hash << 10);
+      hash ^= (hash >> 6);
+    }
+  }
+
+  Py_DECREF(annot);
+  return hash;
+}
 
 //= cpyrt method proxy type ===============================================
 PyTypeObject CPPOverload_Type = {
