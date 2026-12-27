@@ -40,7 +40,7 @@ jobs:
       id-token: write
       actions: read
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: wheels-*
           merge-multiple: true
@@ -48,7 +48,7 @@ jobs:
           run-id: ${{ inputs.run-id || github.event.workflow_run.id }}
           github-token: ${{ github.token }}
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sdist
           path: dist
@@ -58,4 +58,4 @@ jobs:
       - name: List the distributions before upload
         run: ls -l dist/
 
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
