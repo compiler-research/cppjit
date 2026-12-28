@@ -801,7 +801,6 @@ class TestADVANCEDCPP:
             caught = True
         assert caught == True
 
-    @mark.xfail(reason="using-declared overloads expose the base class signature")
     def test23_using(self):
         """Accessibility of using declarations"""
 
