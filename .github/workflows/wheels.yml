@@ -74,7 +74,9 @@ jobs:
         run: echo 'CIBW_BUILD=cp314-*' >> "$GITHUB_ENV"
 
       # If the author of the PR has a CppInterOp branch of the same name in
-      # their fork, build against it, as the test jobs do.
+      # their fork, build against it, as the test jobs do. Skip a branch
+      # still at the head of a closed PR. It was merged or dropped, and a
+      # squash merge leaves its tip off main.
       - name: Find matching CppInterOp branch
         if: ${{ github.event_name == 'pull_request' && github.head_ref != 'main' }}
         shell: bash
@@ -82,9 +84,19 @@ jobs:
           AUTHOR: ${{ github.event.pull_request.user.login }}
           BRANCH: ${{ github.head_ref }}
           GIT_TERMINAL_PROMPT: 0
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sha=$(git ls-remote "https://github.com/${AUTHOR}/CppInterOp" "refs/heads/${BRANCH}" | cut -f1)
+          sha=$(git ls-remote "https://github.com/${AUTHOR}/CppInterOp" "refs/heads/${BRANCH}" | cut -f1) || sha=""
           if [ -n "$sha" ]; then
+            if ! closed=$(gh api -X GET repos/compiler-research/CppInterOp/pulls -f head="${AUTHOR}:${BRANCH}" -f state=closed --jq '.[].head.sha'); then
+              echo "::warning::could not list closed CppInterOp PRs, pairing with ${AUTHOR}/CppInterOp ${BRANCH} anyway"
+            elif grep -qxF "$sha" <<< "$closed"; then
+              echo "::notice::not pairing with ${AUTHOR}/CppInterOp ${BRANCH} at ${sha:0:8}, the head of a closed CppInterOp PR"
+              sha=""
+            fi
+          fi
+          if [ -n "$sha" ]; then
+            echo "::notice::paired with ${AUTHOR}/CppInterOp ${BRANCH} at ${sha:0:8}"
             echo "SKBUILD_CMAKE_DEFINE=CPPINTEROP_GIT_REPOSITORY=https://github.com/${AUTHOR}/CppInterOp.git;CPPINTEROP_GIT_TAG=${sha}" >> "$GITHUB_ENV"
             echo "CIBW_ENVIRONMENT_PASS_LINUX=SKBUILD_CMAKE_DEFINE" >> "$GITHUB_ENV"
           fi
