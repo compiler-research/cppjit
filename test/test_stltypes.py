@@ -909,6 +909,32 @@ class TestSTLVECTOR:
             for i, d in zip(range(-5, 5, 1), data):
                 assert d == i
 
+    def test25_array_interface_without_buffer(self):
+        """__array__ raises when data() is not a buffer, instead of crashing"""
+
+        import cppjit
+
+        try:
+            import numpy as np
+        except ImportError:
+            skip("numpy is not installed")
+
+        vector = cppjit.gbl.std.vector
+
+        # data() gives a str for the character types and nullptr for an empty
+        # vector of void*; vector["char"](3) holds NULs, so data() reads no
+        # further than its first byte
+        vecs = [vector["char"](3)]
+        vecs += [
+            vector[t]() for t in ("char", "wchar_t", "char16_t", "char32_t", "void*")
+        ]
+
+        for v in vecs:
+            with raises(TypeError, match="no buffer"):
+                np.array(v)
+            with raises(TypeError, match="no buffer"):
+                v.__array__()
+
 
 class TestSTLSTRING:
     def setup_class(cls):

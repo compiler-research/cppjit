@@ -570,7 +570,17 @@ PyObject* VectorData(PyObject* self, PyObject*) {
 //---------------------------------------------------------------------------
 PyObject* VectorArray(PyObject* self, PyObject* args, PyObject* kwargs) {
   PyObject* pydata = VectorData(self, nullptr);
+  if (!pydata)
+    return nullptr;
+  // data() is not always a buffer: it gives a str for char, wchar_t, char16_t
+  // and char32_t, and nullptr for an empty vector of void*
   PyObject* arrcall = PyObject_GetAttr(pydata, PyStrings::gArray);
+  if (!arrcall) {
+    Py_DECREF(pydata);
+    PyErr_Format(PyExc_TypeError, "%s has no buffer to convert to an array",
+                 Py_TYPE(self)->tp_name);
+    return nullptr;
+  }
   PyObject* newarr = PyObject_Call(arrcall, args, kwargs);
   Py_DECREF(arrcall);
   Py_DECREF(pydata);
