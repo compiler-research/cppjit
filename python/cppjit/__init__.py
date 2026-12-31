@@ -49,6 +49,7 @@ __all__ = [
     "add_autoload_map",  # explicitly include an autoload map
     "set_debug",  # enable/disable debug output
     "set_cxx_standard",  # select the C++ standard before first use
+    "use_memory_analyzer",  # enable/disable the memory ownership analyzer
 ]
 
 import ctypes
@@ -374,6 +375,11 @@ def add_autoload_map(fname):
 def set_debug(enable=True):
     """Enable/disable debug output."""
     gbl.Cpp.EnableDebugOutput(enable)
+
+
+def use_memory_analyzer(enable=True):
+    """Enable/disable the memory ownership analyzer."""
+    _backend.UseMemoryAnalyzer(enable)
 
 
 def _get_name(tt):

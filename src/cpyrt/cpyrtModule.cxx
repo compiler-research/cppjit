@@ -242,6 +242,7 @@ PyObject* gAbrtException = nullptr;
 std::unordered_set<interop::TCppScope_t> gPinnedTypes;
 std::ostringstream gCapturedError;
 std::streambuf* gOldErrorBuffer = nullptr;
+bool gUseMemoryAnalyzer = false;
 
 std::unordered_map<std::string, std::vector<PyObject*>>& pythonizations() {
   static std::unordered_map<std::string, std::vector<PyObject*>> pyzMap;
@@ -668,10 +669,19 @@ static PyObject* BindObject(PyObject*, PyObject* args, PyObject* kwds) {
     do_cast = cast && PyObject_IsTrue(cast);
   }
 
-  if (do_cast)
-    return BindCppObject(addr, cast_type);
+  PyObject* pyobj = do_cast ? BindCppObject(addr, cast_type)
+                            : BindCppObjectNoCast(addr, cast_type);
 
-  return BindCppObjectNoCast(addr, cast_type);
+  if (pyobj && LowLevelView_Check(arg0) &&
+      ((intptr_t)((LowLevelView*)arg0)->fBufInfo.internal &
+       LowLevelView::kIsOwner)) {
+    if (PyObject_SetAttr(pyobj, PyStrings::gLifeLine, arg0) == -1) {
+      Py_DECREF(pyobj);
+      return nullptr;
+    }
+  }
+
+  return pyobj;
 }
 
 //----------------------------------------------------------------------------
@@ -938,6 +948,19 @@ static PyObject* EndCaptureStderr(PyObject*, PyObject*) {
 
   return Py_BuildValue("s", capturedError.c_str());
 }
+
+//----------------------------------------------------------------------------
+static PyObject* UseMemoryAnalyzer(PyObject*, PyObject* args) {
+  // off by default, because the analyzer reads function bodies and only
+  // guesses the ownership that an attribute would state
+  int enable = 0;
+  if (!PyArg_ParseTuple(args, const_cast<char*>("p"), &enable))
+    return nullptr;
+
+  gUseMemoryAnalyzer = enable;
+
+  Py_RETURN_NONE;
+}
 } // unnamed namespace
 
 //- data -----------------------------------------------------------------------
@@ -995,6 +1018,8 @@ static PyMethodDef gcpyrtMethods[] = {
      "Begin capturing stderr to a in memory buffer."},
     {"_end_capture_stderr", (PyCFunction)EndCaptureStderr, METH_NOARGS,
      "End capturing stderr and returns the captured buffer."},
+    {"UseMemoryAnalyzer", (PyCFunction)UseMemoryAnalyzer, METH_VARARGS,
+     "Enable/disable the memory ownership analyzer."},
     {nullptr, nullptr, 0, nullptr}};
 
 struct module_state {
