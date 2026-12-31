@@ -240,11 +240,19 @@ def getslice_cpython_test(type2test):
 
     # Test extreme cases with long ints
     a = type2test([0, 1, 2, 3, 4])
-    # the following two fail b/c PySlice_GetIndices succeeds w/o error, while
-    # returning an overflown value (list object uses different internal APIs)
-    # assert a[ -pow(2,128): 3 ] == type2test([0,1,2])
-    # assert a[ 3: pow(2,145) ]  == type2test([3,4])
+    assert a[-pow(2, 128) : 3] == type2test([0, 1, 2])
+    assert a[3 : pow(2, 145)] == type2test([3, 4])
     assert a[3::maxvalue] == type2test([3])
+
+    # Invalid slices
+    with raises(ValueError):
+        _ = a[::0]
+    with raises(ValueError):
+        _ = a[0:2:0]
+    with raises(TypeError):
+        _ = a["a":2]
+    with raises(TypeError):
+        _ = a[0:"b"]
 
 
 class TestSTLVECTOR:
@@ -481,6 +489,13 @@ class TestSTLVECTOR:
 
         assert len(vb[4:8]) == 4
         assert list(vb[4:8]) == [False] * 3 + [True]
+        assert list(vb[::-1]) == [True] + [False] * 6 + [True]
+        assert list(vb[-pow(2, 128) : 2]) == [True, False]
+        assert list(vb[6 : pow(2, 145)]) == [False, True]
+        with raises(ValueError):
+            _ = vb[::0]
+        with raises(TypeError):
+            _ = vb["a":2]
 
     @mark.xfail(condition=IS_MAC and IS_CLING, run=False, reason="Crashes on OSX-Cling")
     def test08_vector_enum(self):

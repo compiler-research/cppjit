@@ -123,24 +123,6 @@ PyObject* PyStyleIndex(PyObject* self, PyObject* index) {
 }
 
 //-----------------------------------------------------------------------------
-inline bool AdjustSlice(const Py_ssize_t nlen, Py_ssize_t& start,
-                        Py_ssize_t& stop, Py_ssize_t& step) {
-  // Helper; modify slice range to match the container.
-  if ((step > 0 && stop <= start) || (step < 0 && start <= stop))
-    return false;
-
-  if (start < 0)
-    start = 0;
-  if (start >= nlen)
-    start = nlen - 1;
-  if (step >= nlen)
-    step = nlen;
-
-  stop = step > 0 ? std::min(nlen, stop) : (stop >= 0 ? stop : -1);
-  return true;
-}
-
-//-----------------------------------------------------------------------------
 inline PyObject* CallSelfIndex(CPPInstance* self, PyObject* idx,
                                PyObject* pymeth) {
   // Helper; call method with signature: meth(pyindex).
@@ -677,6 +659,49 @@ static PyObject* vector_iter(PyObject* v) {
   return (PyObject*)vi;
 }
 
+static PyObject* SliceVector(CPPInstance* self, PyObject* slice,
+                             PyObject* getmeth) {
+  Py_ssize_t start, stop, step;
+  if (PySlice_Unpack(slice, &start, &stop, &step) < 0)
+    return nullptr;
+
+  const Py_ssize_t nlen = PySequence_Size((PyObject*)self);
+  if (nlen < 0)
+    return nullptr;
+
+  const Py_ssize_t slicelen = PySlice_AdjustIndices(nlen, &start, &stop, step);
+
+  PyObject* pyclass = (PyObject*)Py_TYPE((PyObject*)self);
+  PyObject* nseq = PyObject_CallObject(pyclass, nullptr);
+  if (!nseq)
+    return nullptr;
+
+  for (Py_ssize_t k = 0, i = start; k < slicelen; ++k) {
+    PyObject* pyidx = PyLong_FromSsize_t(i);
+    if (!pyidx) {
+      Py_DECREF(nseq);
+      return nullptr;
+    }
+    PyObject* item = PyObject_CallMethodOneArg((PyObject*)self, getmeth, pyidx);
+    Py_DECREF(pyidx);
+    if (!item) {
+      Py_DECREF(nseq);
+      return nullptr;
+    }
+    PyObject* res = CallPyObjMethod(nseq, "push_back", item);
+    Py_DECREF(item);
+    if (!res) {
+      Py_DECREF(nseq);
+      return nullptr;
+    }
+    Py_DECREF(res);
+    if (k + 1 < slicelen)
+      i += step;
+  }
+
+  return nseq;
+}
+
 PyObject* VectorGetItem(CPPInstance* self, PySliceObject* index) {
   // Implement python's __getitem__ for std::vector<>s.
   if (PySlice_Check(index)) {
@@ -685,28 +710,7 @@ PyObject* VectorGetItem(CPPInstance* self, PySliceObject* index) {
       return nullptr;
     }
 
-    PyObject* pyclass = (PyObject*)Py_TYPE((PyObject*)self);
-    PyObject* nseq = PyObject_CallObject(pyclass, nullptr);
-
-    Py_ssize_t start, stop, step;
-    PySlice_GetIndices((PyObject*)index, PyObject_Length((PyObject*)self),
-                       &start, &stop, &step);
-
-    const Py_ssize_t nlen = PySequence_Size((PyObject*)self);
-    if (!AdjustSlice(nlen, start, stop, step))
-      return nseq;
-
-    const Py_ssize_t sign = step < 0 ? -1 : 1;
-    for (Py_ssize_t i = start; i * sign < stop * sign; i += step) {
-      PyObject* pyidx = PyLong_FromSsize_t(i);
-      PyObject* item = PyObject_CallMethodOneArg((PyObject*)self,
-                                                 PyStrings::gGetNoCheck, pyidx);
-      CallPyObjMethod(nseq, "push_back", item);
-      Py_DECREF(item);
-      Py_DECREF(pyidx);
-    }
-
-    return nseq;
+    return SliceVector(self, (PyObject*)index, PyStrings::gGetNoCheck);
   }
 
   return CallSelfIndex(self, (PyObject*)index, PyStrings::gGetNoCheck);
@@ -729,29 +733,8 @@ PyObject* VectorBoolGetItem(CPPInstance* self, PyObject* idx) {
     return nullptr;
   }
 
-  if (PySlice_Check(idx)) {
-    PyObject* pyclass = (PyObject*)Py_TYPE((PyObject*)self);
-    PyObject* nseq = PyObject_CallObject(pyclass, nullptr);
-
-    Py_ssize_t start, stop, step;
-    PySlice_GetIndices((PyObject*)idx, PyObject_Length((PyObject*)self), &start,
-                       &stop, &step);
-    const Py_ssize_t nlen = PySequence_Size((PyObject*)self);
-    if (!AdjustSlice(nlen, start, stop, step))
-      return nseq;
-
-    const Py_ssize_t sign = step < 0 ? -1 : 1;
-    for (Py_ssize_t i = start; i * sign < stop * sign; i += step) {
-      PyObject* pyidx = PyLong_FromSsize_t(i);
-      PyObject* item = PyObject_CallMethodOneArg((PyObject*)self,
-                                                 PyStrings::gGetItem, pyidx);
-      CallPyObjMethod(nseq, "push_back", item);
-      Py_DECREF(item);
-      Py_DECREF(pyidx);
-    }
-
-    return nseq;
-  }
+  if (PySlice_Check(idx))
+    return SliceVector(self, idx, PyStrings::gGetItem);
 
   PyObject* pyindex = PyStyleIndex((PyObject*)self, idx);
   if (!pyindex)
