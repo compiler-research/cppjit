@@ -5,7 +5,15 @@
 #endif
 #endif
 
-#include "precommondefs.h" // This defines several system feature macros and should be included before any system header.
+// Keep winsock.h out of the windows.h that CppInterOp includes.
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#endif
+
+// cppjit discards return values it cannot convert, which JitCall asserts on.
+#ifndef NDEBUG
+#define NDEBUG
+#endif
 
 // Bindings
 #include "cppjit_interop.h"
