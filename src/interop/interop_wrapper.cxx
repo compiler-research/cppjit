@@ -1644,6 +1644,11 @@ std::string interop::GetErrorMessage(const Cpp::Error& error) {
   return error.message();
 }
 
+std::string interop::GetCandidateSignature(TCppMethod_t method) {
+  std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
+  return Cpp::GetFunctionSignature(method);
+}
+
 static inline std::string type_remap(const std::string& n1,
                                      const std::string& n2) {
   // Operator lookups of (C++ string, Python str) should succeed for the

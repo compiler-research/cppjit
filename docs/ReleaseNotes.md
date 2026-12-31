@@ -16,7 +16,16 @@ This release supports Python 3.12-3.14 and LLVM 21-22.
 
 ## New features
 
-- ...
+- A C++ template that does not compile, or a call of one that no candidate
+  fits, raises an exception that says what C++ knows about it:
+  `cppjit.InstantiationError` with the `specialization` and Clang's
+  `diagnostics`, or `cppjit.OverloadError`, or its subclasses
+  `cppjit.AmbiguityError` and `cppjit.DeductionError`, with the `reason`, the
+  `candidates` and, for a deduction, the `parameter`. All four are
+  `TypeError`s, as before. Candidates and diagnostics are
+  `cppjit.Candidate` and `cppjit.Diagnostic` records. Importing or unpickling
+  one of these starts the C++ interpreter, as the first use of `cppjit.gbl`
+  does.
 
 ## Deprecated features
 

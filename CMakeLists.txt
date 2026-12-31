@@ -65,6 +65,12 @@ set(INTEROP_SOURCES
 )
 
 add_library(cppjit SHARED ${CPYRT_SOURCES} ${INTEROP_SOURCES})
+# Only errors take the paths of Py.cxx: optimized for size, except in a Debug
+# build.
+if(NOT MSVC)
+    set_source_files_properties(src/cpyrt/Py.cxx
+        PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Debug>>:-Os>")
+endif()
 if(CPPJIT_INTEROP_BUNDLED)
     add_dependencies(cppjit CppInterOp)
 endif()

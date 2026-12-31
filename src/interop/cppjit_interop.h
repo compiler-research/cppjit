@@ -334,6 +334,9 @@ GetMethodTemplate(TCppScope_t scope, const std::string& name,
 // The message of an error of CppInterOp, which may describe declarations.
 RPY_EXPORTED
 std::string GetErrorMessage(const Cpp::Error& error);
+// The signature of a candidate of an OverloadError; of a template, too.
+RPY_EXPORTED
+std::string GetCandidateSignature(TCppMethod_t method);
 RPY_EXPORTED
 void GetClassOperators(TCppScope_t klass, const std::string& opname,
                        std::vector<TCppMethod_t>& operators);

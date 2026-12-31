@@ -1493,9 +1493,14 @@ class TestTEMPLATES:
             " typename T::type x; }; }"
         )
 
-        with raises(TypeError) as e:
+        with raises(cppjit.InstantiationError) as e:
             cppjit.gbl.insterr.Bad[int]
         assert "has no members" in str(e.value)
+        assert e.value.specialization == "insterr::Bad<int>"
+        error = [d for d in e.value.diagnostics if d.severity == "error"][0]
+        assert "has no members" in error.message
+        assert error.file and error.line > 0 and error.column > 0
+        assert error.rendered
 
     def test44_overload_error_says_why(self):
         """a template call that fits no candidate raises each reason"""
@@ -1506,10 +1511,14 @@ class TestTEMPLATES:
             "namespace ovlerr { template <class T> int same(T, T) { return 0; } }"
         )
 
-        with raises(TypeError) as e:
+        with raises(cppjit.DeductionError) as e:
             cppjit.gbl.ovlerr.same(1, 2.5)
         assert 'Failed to instantiate "same(int,double)"' in str(e.value)
         assert "conflicting deductions for T" in str(e.value)
+        assert e.value.reason == "conflicting"
+        assert e.value.parameter == "T"
+        assert [c.signature for c in e.value.candidates] == ["int ovlerr::same(T, T)"]
+        assert e.value.candidates[0].reason == "conflicting"
 
     def test45_explicit_overload_error_says_why(self):
         """__overload__ of a template that no candidate fits raises each reason"""
@@ -1520,11 +1529,15 @@ class TestTEMPLATES:
             "namespace ovlerr2 { template <class T> int same(T, T) { return 0; } }"
         )
 
-        # T = void, which gives a function parameter of type void
-        with raises(TypeError) as e:
+        # T = void, which gives a function parameter of type void; the
+        # exception of the first, (str, int), that did not parse is replaced
+        with raises(cppjit.DeductionError) as e:
             cppjit.gbl.ovlerr2.same.__overload__("int, int", "void")
         assert str(e.value).startswith('no overload of "same" matches: ')
         assert "argument may not have 'void' type" in str(e.value)
+        assert e.value.reason == "substitution"
+        assert e.value.parameter is None
+        assert "void" in e.value.candidates[0].detail
 
 
 @mark.skipif((IS_MAC and IS_CLING), reason="setup class fails with OS X cling")

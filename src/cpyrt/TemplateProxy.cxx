@@ -8,6 +8,7 @@ using namespace cppjit;
 #include "CPPInstance.h"
 #include "CPPMethod.h"
 #include "CPPOverload.h"
+#include "Py.h"
 #include "PyCallable.h"
 #include "PyStrings.h"
 #include "TemplateProxy.h"
@@ -335,9 +336,8 @@ PyObject* TemplateProxy::Instantiate(const std::string& fname,
   }
 
   // Why, as C++ says it: the candidates and their reasons.
-  PyErr_Format(PyExc_TypeError, "Failed to instantiate \"%s(%s)\": %s",
-               fname.c_str(), proto.c_str(),
-               interop::GetErrorMessage(found.error()).c_str());
+  py::raiseInteropError({"Failed to instantiate \"", fname, "(", proto, ")\""},
+                        std::move(found).error());
   return nullptr;
 }
 
@@ -922,9 +922,9 @@ static PyObject* tpp_overload(TemplateProxy* pytmpl, PyObject* args) {
 
   // else attempt instantiation
   if (!found.ok()) {
-    PyErr_Format(PyExc_TypeError, "no overload of \"%s\" matches: %s",
-                 pytmpl->fTI->fCppName.c_str(),
-                 interop::GetErrorMessage(found.error()).c_str());
+    py::raiseInteropError(
+        {"no overload of \"", pytmpl->fTI->fCppName, "\" matches"},
+        std::move(found).error());
     return nullptr;
   }
   interop::TCppMethod_t cppmeth = *found;

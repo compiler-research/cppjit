@@ -12,6 +12,12 @@ __all__ = [
     "bind_object",
     "nullptr",
     "default",
+    "OverloadError",
+    "AmbiguityError",
+    "DeductionError",
+    "InstantiationError",
+    "Candidate",
+    "Diagnostic",
     "_backend",
     "_begin_capture_stderr",
     "_end_capture_stderr",
@@ -135,6 +141,8 @@ class Template(object):  # expected/used by ProxyWrappers.cxx in cpyrt
 
 def _load_backend(std):
     global _w, _backend, gbl, Cpp, addressof, bind_object, nullptr, default
+    global OverloadError, AmbiguityError, DeductionError, InstantiationError
+    global Candidate, Diagnostic
     _w = _preload_backend_library(std)
     from . import libcppjit as _backend
 
@@ -156,6 +164,13 @@ def _load_backend(std):
     bind_object = _backend.bind_object
     nullptr = _backend.nullptr
     default = _backend.default
+    # what C++ says about a call or a template that fails
+    OverloadError = _backend.OverloadError
+    AmbiguityError = _backend.AmbiguityError
+    DeductionError = _backend.DeductionError
+    InstantiationError = _backend.InstantiationError
+    Candidate = _backend.Candidate
+    Diagnostic = _backend.Diagnostic
 
 
 def _error_message(result):

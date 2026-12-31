@@ -49,6 +49,12 @@ __all__ = [
     "add_autoload_map",  # explicitly include an autoload map
     "set_debug",  # enable/disable debug output
     "set_cxx_standard",  # select the C++ standard before first use
+    "OverloadError",  # no C++ function for a call
+    "AmbiguityError",  # no best C++ function for a call
+    "DeductionError",  # template arguments that the user has to choose
+    "InstantiationError",  # a C++ template that does not compile
+    "Candidate",  # a C++ function that a call tried, in an OverloadError
+    "Diagnostic",  # what Clang reported, in an InstantiationError
 ]
 
 import ctypes
@@ -462,6 +468,8 @@ def multi(*bases):  # after six, see also _typemap.py
 def _ensure():
     global _initialized, py, gbl, _backend, load_reflection_info
     global addressof, bind_object, nullptr, default
+    global OverloadError, AmbiguityError, DeductionError, InstantiationError
+    global Candidate, Diagnostic
     if _initialized:
         return
     with _lock:
@@ -469,6 +477,12 @@ def _ensure():
             return
         _cpython_cppjit._load_backend(_cxx_std)
         from ._cpython_cppjit import (
+            AmbiguityError,
+            Candidate,
+            DeductionError,
+            Diagnostic,
+            InstantiationError,
+            OverloadError,
             _backend,
             addressof,
             bind_object,

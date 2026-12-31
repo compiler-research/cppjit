@@ -7,6 +7,7 @@ using namespace cppjit;
 #include "CPPOverload.h"
 #include "CustomPyTypes.h"
 #include "ProxyWrappers.h"
+#include "Py.h"
 #include "PyCallable.h"
 #include "PyStrings.h"
 #include "TemplateProxy.h"
@@ -1703,8 +1704,8 @@ void cpyrt::Utility::SetDetailedException(std::vector<PyError_t>&& errors,
 
     Py_DECREF(separator);
 
-    // set the python exception
-    PyErr_SetString(exc_type, PyUnicode_AsUTF8(topmsg));
+    // set the python exception, see Py.cxx
+    py::raiseCollected(exc_type, topmsg, errors.front().fValue.get());
   }
 
   Py_DECREF(topmsg);

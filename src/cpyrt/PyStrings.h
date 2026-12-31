@@ -84,7 +84,13 @@ namespace cppjit::cpyrt {
                                                                                \
   X(gArray, "__array__")                                                       \
   X(gDType, "dtype")                                                           \
-  X(gFromBuffer, "frombuffer")
+  X(gFromBuffer, "frombuffer")                                                 \
+  /* the attributes of the exceptions of Py.cxx */                             \
+  X(gReason, "reason")                                                         \
+  X(gCandidates, "candidates")                                                 \
+  X(gParameter, "parameter")                                                   \
+  X(gSpecialization, "specialization")                                         \
+  X(gDiagnostics, "diagnostics")
 
 namespace PyStrings {
 
