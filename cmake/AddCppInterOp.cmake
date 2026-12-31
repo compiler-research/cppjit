@@ -177,6 +177,8 @@ function(cppjit_add_cppinterop)
             GIT_TAG        ${CPPINTEROP_GIT_TAG}
             UPDATE_DISCONNECTED ON
             STEP_TARGETS   update
+            # Without this, a build after CppInterOp-update is a no-op.
+            BUILD_ALWAYS   ON
         )
         set(_log_args
             LOG_DOWNLOAD   ON
