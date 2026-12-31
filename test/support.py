@@ -135,6 +135,19 @@ IS_CPP23 = (
 )
 
 
+def has_runtime_modulemaps():
+    # With -fmodules, cling asserts if std.modulemap is not in the directory
+    # that holds its RuntimeUniverse.h. It uses the first such directory.
+    if not IS_CLING:
+        return True
+    paths = cppjit.gbl.std.vector["std::string"]()
+    cppjit.gbl.Cpp.GetIncludePaths(paths, True)
+    for d in paths:
+        if os.path.exists(f"{d}/cling/Interpreter/RuntimeUniverse.h"):
+            return os.path.exists(f"{d}/cling/std.modulemap")
+    return False
+
+
 def _jit_resolves_std_filesystem():
     # The JIT resolves std::filesystem against the loaded libstdc++.so, not
     # the compile headers -- a manylinux image (gcc-toolset headers over a
