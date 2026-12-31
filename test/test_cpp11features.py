@@ -692,3 +692,39 @@ class TestCPP11FEATURES:
             gbl.pass_val_overloaded(gbl.create_unique_ptr_to_derived())
             == "PubDerivedTestSmartPtr"
         )
+
+    def test22_smart_ptr_templated_arrow(self):
+        """A smart pointer with a templated operator-> is recognized"""
+
+        import cppjit
+
+        cppjit.cppdef("""\
+        #include <memory>
+        namespace SmartPtrTemplArrow {
+            struct Payload { int value = 42; };
+        }
+        namespace std {
+        template<>
+        class unique_ptr<SmartPtrTemplArrow::Payload> {
+            SmartPtrTemplArrow::Payload* fPtr;
+        public:
+            unique_ptr() : fPtr(new SmartPtrTemplArrow::Payload) {}
+            unique_ptr(unique_ptr&& other) : fPtr(other.fPtr) { other.fPtr = nullptr; }
+            ~unique_ptr() { delete fPtr; }
+            SmartPtrTemplArrow::Payload* get() const { return fPtr; }
+            SmartPtrTemplArrow::Payload& operator*() const { return *fPtr; }
+            template<class T = SmartPtrTemplArrow::Payload>
+            T* operator->() const { return fPtr; }
+        };
+        }
+        namespace SmartPtrTemplArrow {
+            std::unique_ptr<Payload> make() { return {}; }
+            int take(Payload& p) { return p.value; }
+        }""")
+
+        ns = cppjit.gbl.SmartPtrTemplArrow
+
+        ptr = ns.make()
+        assert type(ptr) == ns.Payload
+        assert type(ptr.__smartptr__()) == cppjit.gbl.std.unique_ptr[ns.Payload]
+        assert ns.take(ptr) == 42

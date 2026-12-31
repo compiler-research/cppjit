@@ -1232,6 +1232,16 @@ bool interop::GetSmartPtrInfo(TCppScope_t klass, TCppScope_t* raw,
                      /*kind=*/Cpp::OperatorArity::kBoth);
     if (ops.size() != 1)
       return false;
+
+    // A templated operator-> (as in MSVC's std::shared_ptr) has a dependent
+    // return type until it is instantiated.
+    if (Cpp::IsTemplatedFunction(ops[0])) {
+      std::vector<Cpp::FuncRef> ambiguous_candidates;
+      ops[0] =
+          Cpp::BestOverloadFunctionMatch(ops, {}, {}, ambiguous_candidates);
+    }
+    if (!ops[0])
+      return false;
   }
 
   if (deref)
