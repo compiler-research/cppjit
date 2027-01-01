@@ -73,6 +73,11 @@ public:
 
   int GetArgMatchScore(PyObject* args_tuple) override;
 
+  bool IsSimilarFnType(interop::TCppType_t fn_type) override {
+    return interop::IsSimilarFnTypes(
+        fn_type, interop::GetTypeFromScope(interop::TCppScope_t(fMethod.data)));
+  }
+
 public:
   PyObject* Call(CPPInstance*& self, cpyrt_PyArgs_t args, size_t nargsf,
                  PyObject* kwds, CallContext* ctxt = nullptr) override;
