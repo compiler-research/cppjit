@@ -7,6 +7,7 @@ using namespace cppjit;
 #include "CPPOverload.h"
 #include "CustomPyTypes.h"
 #include "ProxyWrappers.h"
+#include "Py.h"
 #include "PyCallable.h"
 #include "PyStrings.h"
 #include "TemplateProxy.h"
@@ -387,8 +388,10 @@ cpyrt::Utility::FindBinaryOperator(const std::string& lcname,
       }
       fname << lcname << ", " << rcname << ">";
       proto << "const " << lcname << "&, const " << rcname;
+      // A helper that may not exist for these types: no binary operator then.
       interop::TCppMethod_t method =
-          interop::GetMethodTemplate(s_intern, fname.str(), proto.str());
+          interop::GetMethodTemplate(s_intern, fname.str(), proto.str())
+              .value_or(nullptr);
       if (method)
         pyfunc = new CPPFunction(s_intern, method);
     }
@@ -1701,8 +1704,8 @@ void cpyrt::Utility::SetDetailedException(std::vector<PyError_t>&& errors,
 
     Py_DECREF(separator);
 
-    // set the python exception
-    PyErr_SetString(exc_type, PyUnicode_AsUTF8(topmsg));
+    // set the python exception, see Py.cxx
+    py::raiseCollected(exc_type, topmsg, errors.front().fValue.get());
   }
 
   Py_DECREF(topmsg);

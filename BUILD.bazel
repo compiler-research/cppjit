@@ -109,6 +109,7 @@ filegroup(
 
 # One merged library, mirroring CMake's single `add_library(cppjit SHARED ...)`:
 # every src/cpyrt/*.cxx plus the two interop translation units.
+# CMAKE: compiles src/cpyrt/Py.cxx with -Os outside Debug; here it is not.
 cc_library(
     name = "solib_lib",
     srcs = glob(["src/cpyrt/*.cxx"]) + [":interop_srcs"],
@@ -134,6 +135,10 @@ cc_library(
         "-DCPPINTEROP_INCLUDE_DIR='\"interop/include\"'",
         "-DCPPJIT_CLANG_MAJOR='\"" + LLVM_MAJOR + "\"'",
         "-DCPPJIT_CLANG_INCLUDE_DIR='\"interop/lib/clang/" + LLVM_MAJOR + "\"'",
+        # CMAKE: CppInterOp is loaded through Dispatch.h, not linked.
+        "-DCPPINTEROP_DISPATCH_CLIENT",
+        # CMAKE: inline functions are hidden, as in LLVM's build.
+        "-fvisibility-inlines-hidden",
         # CMAKE: -Wall -Wno-strict-aliasing -Wno-register.
         "-Wall",
         "-Wno-register",  # C++17 vs. Python headers
@@ -355,6 +360,8 @@ cppjit_py_test(
 
 cppjit_py_test(name = "test_eigen")
 
+cppjit_py_test(name = "test_errors")
+
 cppjit_py_test(
     name = "test_fragile",
     sokeys = ["fragile"],
@@ -435,6 +442,7 @@ test_suite(
         ":test_datatypes",
         ":test_doc_features",
         ":test_eigen",
+        ":test_errors",
         ":test_fragile",
         ":test_lowlevel",
         ":test_operators",

@@ -8,6 +8,7 @@ using namespace cppjit;
 #include "CPPInstance.h"
 #include "CPPMethod.h"
 #include "CPPOverload.h"
+#include "Py.h"
 #include "PyCallable.h"
 #include "PyStrings.h"
 #include "TemplateProxy.h"
@@ -202,8 +203,9 @@ PyObject* TemplateProxy::Instantiate(const std::string& fname,
     else
       proto = self_name + "&, " + proto;
   }
-  interop::TCppMethod_t cppmeth =
+  Cpp::Result<interop::TCppMethod_t, Cpp::Error> found =
       interop::GetMethodTemplate(scope, fname, proto);
+  interop::TCppMethod_t cppmeth = found.value_or(nullptr);
   if (cppmeth) { // overload stops here
     // A successful instantiation needs to be cached to pre-empt future
     // instantiations. There are two names involved, the original asked (which
@@ -231,8 +233,9 @@ PyObject* TemplateProxy::Instantiate(const std::string& fname,
         pos = proto.find("initializer_list", pos + 6);
       }
 
+      // A second try; without it the first match stands.
       interop::TCppMethod_t m2 =
-          interop::GetMethodTemplate(scope, fname, proto);
+          interop::GetMethodTemplate(scope, fname, proto).value_or(nullptr);
       if (m2 && m2 != cppmeth) {
         // replace if the new method with vector was found; otherwise just
         // continue with the previously found method with initializer_list.
@@ -332,8 +335,9 @@ PyObject* TemplateProxy::Instantiate(const std::string& fname,
     return pymeth;
   }
 
-  PyErr_Format(PyExc_TypeError, "Failed to instantiate \"%s(%s)\"",
-               fname.c_str(), proto.c_str());
+  // Why, as C++ says it: the candidates and their reasons.
+  py::raiseInteropError({"Failed to instantiate \"", fname, "(", proto, ")\""},
+                        std::move(found).error());
   return nullptr;
 }
 
@@ -835,7 +839,8 @@ static PyObject* tpp_overload(TemplateProxy* pytmpl, PyObject* args) {
   int want_const = -1;
 
   interop::TCppScope_t scope = nullptr;
-  interop::TCppMethod_t cppmeth = nullptr;
+  Cpp::Result<interop::TCppMethod_t, Cpp::Error> found =
+      interop::TCppMethod_t(nullptr);
   std::string proto;
 
   if (PyArg_ParseTuple(args, const_cast<char*>("s|i:__overload__"), &sigarg,
@@ -863,15 +868,15 @@ static PyObject* tpp_overload(TemplateProxy* pytmpl, PyObject* args) {
     }
 
     scope = ((CPPClass*)pytmpl->fTI->fPyClass)->fCppType;
-    cppmeth = interop::GetMethodTemplate(scope, pytmpl->fTI->fCppName,
-                                         proto.substr(1, proto.size() - 2));
+    found = interop::GetMethodTemplate(scope, pytmpl->fTI->fCppName,
+                                       proto.substr(1, proto.size() - 2));
   } else if (PyArg_ParseTuple(args, const_cast<char*>("ss:__overload__"),
                               &sigarg, &tmplarg)) {
     scope = ((CPPClass*)pytmpl->fTI->fPyClass)->fCppType;
     std::string full_name =
         std::string(pytmpl->fTI->fCppName) + "<" + tmplarg + ">";
 
-    cppmeth = interop::GetMethodTemplate(scope, full_name, sigarg);
+    found = interop::GetMethodTemplate(scope, full_name, sigarg);
   } else if (PyArg_ParseTuple(args, const_cast<char*>("O|i:__overload__"),
                               &sigarg_tuple, &want_const)) {
     PyErr_Clear();
@@ -908,17 +913,21 @@ static PyObject* tpp_overload(TemplateProxy* pytmpl, PyObject* args) {
     proto.push_back('>');
 
     scope = ((CPPClass*)pytmpl->fTI->fPyClass)->fCppType;
-    cppmeth = interop::GetMethodTemplate(scope, pytmpl->fTI->fCppName,
-                                         proto.substr(1, proto.size() - 2));
+    found = interop::GetMethodTemplate(scope, pytmpl->fTI->fCppName,
+                                       proto.substr(1, proto.size() - 2));
   } else {
     PyErr_Format(PyExc_TypeError, "Unexpected arguments to __overload__");
     return nullptr;
   }
 
   // else attempt instantiation
-  if (!cppmeth) {
+  if (!found.ok()) {
+    py::raiseInteropError(
+        {"no overload of \"", pytmpl->fTI->fCppName, "\" matches"},
+        std::move(found).error());
     return nullptr;
   }
+  interop::TCppMethod_t cppmeth = *found;
 
   PyErr_Clear();
 

@@ -65,6 +65,12 @@ set(INTEROP_SOURCES
 )
 
 add_library(cppjit SHARED ${CPYRT_SOURCES} ${INTEROP_SOURCES})
+# Only errors take the paths of Py.cxx: optimized for size, except in a Debug
+# build.
+if(NOT MSVC)
+    set_source_files_properties(src/cpyrt/Py.cxx
+        PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Debug>>:-Os>")
+endif()
 if(CPPJIT_INTEROP_BUNDLED)
     add_dependencies(cppjit CppInterOp)
 endif()
@@ -73,6 +79,9 @@ endif()
 # back to the install prefix (see cppinterop_paths()); the clang major
 # names the versioned compiler probed for the runtime resource dir.
 target_compile_definitions(cppjit PRIVATE
+    # CppInterOp is loaded through Dispatch.h, not linked: LoadDispatchAPI()
+    # checks its ABI-breaking checks (see Result.h).
+    CPPINTEROP_DISPATCH_CLIENT
     CPPINTEROP_INSTALL_PREFIX="${CPPINTEROP_INSTALL_PREFIX}"
     CPPINTEROP_LIBRARY="${CPPJIT_INTEROP_LIBRARY}"
     CPPINTEROP_INCLUDE_DIR="${CPPJIT_INTEROP_RUNTIME_INCLUDES}"
@@ -94,6 +103,11 @@ target_include_directories(cppjit PRIVATE
 target_compile_options(cppjit PRIVATE
     -Wall -Wno-strict-aliasing -Wno-register
 )
+# Inline functions are hidden, as in LLVM's build: each library keeps its
+# own copy of Result.h's inline functions instead of exporting them.
+if(NOT MSVC)
+    target_compile_options(cppjit PRIVATE -fvisibility-inlines-hidden)
+endif()
 
 if(CMAKE_COMPILER_IS_GNUCXX)
     target_link_options(cppjit PRIVATE -Wl,-Bsymbolic-functions)

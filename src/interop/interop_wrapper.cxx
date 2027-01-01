@@ -185,6 +185,60 @@ static void expandOriginInInterpreterArgs() {
 #endif
 }
 
+// A call site that does not raise an error drops it here and takes the value
+// that stands for a failure. With Echo, the message goes to stderr. With
+// EchoUnlessMisuse, it goes there unless it is a UsageError: such as a handle
+// of another kind, which a caller passes to find out what it is. EchoOnce is
+// EchoUnlessMisuse once per handle: CppInterOp returns the error of a
+// specialization, or of a body, that does not compile again on every call, and
+// the callers ask again on every use of the class or function.
+enum class OnError { Drop, Echo, EchoUnlessMisuse, EchoOnce };
+
+static void echoError(const std::string& message) {
+  std::fprintf(stderr, "%s\n", message.c_str());
+  std::fflush(stderr);
+}
+
+// Whether the error of \p Handle is echoed for the first time: one set for
+// every site of EchoOnce, which InterOpMutex guards.
+// FIXME: the layers that raise these errors to Python remove the set.
+static bool firstEcho(const void* Handle) {
+  static std::set<const void*> Echoed;
+  return Echoed.insert(Handle).second;
+}
+
+// \p Handle is the handle that EchoOnce keys on; with EchoOnce, the caller
+// holds InterOpMutex.
+template <typename ResultT>
+static void reportError(const ResultT& R, OnError On,
+                        const void* Handle = nullptr) {
+  if (On == OnError::Drop ||
+      (On != OnError::Echo && R.template reasonAs<Cpp::UsageError>()))
+    return;
+  if (On == OnError::EchoOnce && !firstEcho(Handle))
+    return;
+  echoError(R.message());
+}
+
+template <typename T, typename E, typename SentinelT>
+static T dropError(Cpp::Result<T, E>&& R, SentinelT&& Sentinel,
+                   OnError On = OnError::Drop, const void* Handle = nullptr) {
+  if (R.ok())
+    return std::move(R).value();
+  reportError(R, On, Handle);
+  return T(std::forward<SentinelT>(Sentinel));
+}
+
+// Whether the call succeeded.
+template <typename E>
+static bool dropError(Cpp::Result<void, E>&& R, OnError On = OnError::Drop,
+                      const void* Handle = nullptr) {
+  if (R.ok())
+    return true;
+  reportError(R, On, Handle);
+  return false;
+}
+
 // CppInterOp itself appends CPPINTEROP_EXTRA_INTERPRETER_ARGS inside
 // CreateInterpreter, so nothing needs to be forwarded from here.
 static interop::TInterp_t acquireOrCreateInterpreter(const InterOpPaths& Paths,
@@ -205,12 +259,14 @@ static interop::TInterp_t acquireOrCreateInterpreter(const InterOpPaths& Paths,
   // mismatches, and CppInterOp itself probes only bare `clang`.
   std::string resourceDir = Paths.ClangIncludeDir;
   if (resourceDir.empty())
-    resourceDir = Cpp::DetectResourceDir("clang-" CPPJIT_CLANG_MAJOR);
+    resourceDir =
+        dropError(Cpp::DetectResourceDir("clang-" CPPJIT_CLANG_MAJOR), "");
   if (!resourceDir.empty()) {
     args.push_back("-resource-dir");
     args.push_back(resourceDir.c_str());
   }
-  return Cpp::CreateInterpreter(args, /*GpuArgs=*/{});
+  return dropError(Cpp::CreateInterpreter(args, /*GpuArgs=*/{}), nullptr,
+                   OnError::Echo);
 }
 
 static void configureInterpreter(const InterOpPaths& Paths) {
@@ -229,12 +285,17 @@ static void configureInterpreter(const InterOpPaths& Paths) {
   if (optLevel != 0) {
     std::ostringstream s;
     s << "#pragma cling optimize " << optLevel;
-    Cpp::Process(s.str().c_str());
+    dropError(Cpp::Process(s.str().c_str()), OnError::Echo);
   }
 
   for (const std::string& dir : Paths.IncludeDirs)
     Cpp::AddIncludePath(dir.c_str());
-  Cpp::LoadLibrary("libstdc++", /* lookup= */ true);
+  // A startup step that cppjit can do without. A library that is not there,
+  // as on macOS, is normal and goes unsaid; one that does not load says why.
+  if (Cpp::Result<void, Cpp::Error> R =
+          Cpp::LoadLibrary("libstdc++", /* lookup= */ true);
+      !R.ok() && *R.reasonAs<Cpp::LookupError>() != Cpp::LookupError::NotFound)
+    echoError("cppjit: libstdc++ not loaded: " + R.message());
 }
 
 static bool preloadHeaders() {
@@ -262,22 +323,27 @@ static bool preloadHeaders() {
                      "#include <optional>\n"
                      "#endif\n"
                      "#include <CppInterOp/Dispatch.h>\n";
-  return Cpp::Process(code) == 0;
+  return dropError(Cpp::Process(code), OnError::Echo);
 }
 
 static void defineRuntimeHelpers() {
-  Cpp::Declare("namespace __cppjit_internal { template<class C1, class C2>"
-               " bool is_equal(const C1& c1, const C2& c2) { return "
-               "(bool)(c1 == c2); } }",
-               /*silent=*/false);
-  Cpp::Declare("namespace __cppjit_internal { template<class C1, class C2>"
-               " bool is_not_equal(const C1& c1, const C2& c2) { return "
-               "(bool)(c1 != c2); } }",
-               /*silent=*/false);
+  dropError(
+      Cpp::Declare("namespace __cppjit_internal { template<class C1, class C2>"
+                   " bool is_equal(const C1& c1, const C2& c2) { return "
+                   "(bool)(c1 == c2); } }",
+                   /*silent=*/false),
+      OnError::Echo);
+  dropError(
+      Cpp::Declare("namespace __cppjit_internal { template<class C1, class C2>"
+                   " bool is_not_equal(const C1& c1, const C2& c2) { return "
+                   "(bool)(c1 != c2); } }",
+                   /*silent=*/false),
+      OnError::Echo);
 
   // helper for multiple inheritance
-  Cpp::Declare("namespace __cppjit_internal { struct Sep; }",
-               /*silent=*/false);
+  dropError(Cpp::Declare("namespace __cppjit_internal { struct Sep; }",
+                         /*silent=*/false),
+            OnError::Echo);
 }
 
 } // unnamed namespace
@@ -330,15 +396,19 @@ static inline char* cppstring_to_cstring(const std::string& cppstr) {
 // Returns false on failure and true on success
 bool interop::Compile(const std::string& code, bool silent) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  // Declare returns an enum which equals 0 on success
-  return !Cpp::Declare(code.c_str(), silent);
+  return dropError(Cpp::Declare(code.c_str(), silent),
+                   silent ? OnError::Drop : OnError::Echo);
 }
 
 std::string interop::ToString(TCppScope_t klass, TCppObject_t obj) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  if (klass && obj && !Cpp::IsNamespace(klass))
-    return Cpp::ObjToString(Cpp::GetQualifiedCompleteName(klass).c_str(),
-                            obj.data);
+  if (klass && obj && !Cpp::IsNamespace(klass)) {
+    // A view of the object, which it does not own.
+    return dropError(
+        Cpp::ObjToString(Cpp::Box::AdoptObject(
+            obj.data, /*ops=*/nullptr, Cpp::GetTypeFromScope(klass).data)),
+        "");
+  }
   return "";
 }
 
@@ -513,11 +583,12 @@ interop::TCppScope_t GetEnumFromCompleteName(const std::string& name) {
   size_t end = name.find(delim);
   interop::TCppScope_t curr_scope;
   while (end != std::string::npos) {
-    curr_scope = Cpp::GetNamed(name.substr(start, end - start), curr_scope);
+    curr_scope = dropError(
+        Cpp::GetNamed(name.substr(start, end - start), curr_scope), nullptr);
     start = end + delim.length();
     end = name.find(delim, start);
   }
-  return Cpp::GetNamed(name.substr(start, end), curr_scope);
+  return dropError(Cpp::GetNamed(name.substr(start, end), curr_scope), nullptr);
 }
 static bool is_identifier(std::string_view s) {
   if (s.empty())
@@ -566,9 +637,10 @@ bool interop::AppendTypesSlow(const std::string& name,
   // outside the query scope, e.g. `typedef Foo Bar;` at TU consulted
   // from a method on Foo).
   if (is_identifier(name)) {
-    TCppType_t type = parent ? Cpp::GetType(name, parent) : nullptr;
+    TCppType_t type =
+        parent ? dropError(Cpp::GetType(name, parent), nullptr) : nullptr;
     if (!type)
-      type = Cpp::GetType(name);
+      type = dropError(Cpp::GetType(name), nullptr);
     if (type) {
       types.emplace_back(type.data);
       return false;
@@ -583,7 +655,7 @@ bool interop::AppendTypesSlow(const std::string& name,
   std::string code =
       "template<typename ...T> struct __cppjit_interop_AppendTypesSlow {};\n";
   if (!struct_count)
-    Cpp::Declare(code.c_str(), /*silent=*/true); // initialize the trampoline
+    dropError(Cpp::Declare(code.c_str(), /*silent=*/true)); // the trampoline
 
   // The trampoline declares its variable in the global scope, so a name
   // written relative to a parent (e.g. "vector<int>" looked up in std)
@@ -599,12 +671,13 @@ bool interop::AppendTypesSlow(const std::string& name,
     // nodebug: with -g the variable's debug info would carry the full DIE
     // tree of every template argument (all member declarations included) --
     // a large, uncacheable per-lookup cost on heavyweight types.
-    if (!Cpp::Declare(("__cppjit_interop_AppendTypesSlow<" + candidate +
-                       "> __attribute__((nodebug)) " + var + ";\n")
-                          .c_str(),
-                      /*silent=*/true)) {
-      TCppType_t varN =
-          Cpp::GetVariableType(Cpp::GetNamed(var.c_str(), /*parent=*/nullptr));
+    if (dropError(
+            Cpp::Declare(("__cppjit_interop_AppendTypesSlow<" + candidate +
+                          "> __attribute__((nodebug)) " + var + ";\n")
+                             .c_str(),
+                         /*silent=*/true))) {
+      TCppType_t varN = Cpp::GetVariableType(
+          dropError(Cpp::GetNamed(var.c_str(), /*parent=*/nullptr), nullptr));
       TCppScope_t instance_class = Cpp::GetScopeFromType(varN);
       size_t oldSize = types.size();
       Cpp::GetClassTemplateInstantiationArgs(instance_class, types);
@@ -657,7 +730,7 @@ interop::TCppType_t interop::GetType(const std::string& name,
     return nullptr;
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
 
-  if (auto type = Cpp::GetType(name))
+  if (auto type = dropError(Cpp::GetType(name), nullptr))
     return type;
 
   // Plain identifiers don't need the heavy __typeof__ trampoline:
@@ -671,9 +744,11 @@ interop::TCppType_t interop::GetType(const std::string& name,
   // the trampoline cost.
   if (is_identifier(name)) {
     if (name == "true" || name == "false")
-      return Cpp::GetType("bool");
+      return dropError(Cpp::GetType("bool"), nullptr);
     if (name == "nullptr")
-      return Cpp::GetType("nullptr_t", Cpp::GetNamed("std"));
+      return dropError(
+          Cpp::GetType("nullptr_t", dropError(Cpp::GetNamed("std"), nullptr)),
+          nullptr);
     return nullptr;
   }
 
@@ -690,8 +765,8 @@ interop::TCppType_t interop::GetType(const std::string& name,
   std::string id = "__cppjit_interop_GetType_" + std::to_string(var_count++);
   std::string using_clause = "using " + id + " = __typeof__(" + name + ");\n";
 
-  if (!Cpp::Declare(using_clause.c_str(), /*silent=*/true)) {
-    TCppScope_t lookup = Cpp::GetNamed(id);
+  if (dropError(Cpp::Declare(using_clause.c_str(), /*silent=*/true))) {
+    TCppScope_t lookup = dropError(Cpp::GetNamed(id), nullptr);
     TCppType_t lookup_ty = Cpp::GetTypeFromScope(lookup);
     return Cpp::GetCanonicalType(lookup_ty);
   }
@@ -700,7 +775,7 @@ interop::TCppType_t interop::GetType(const std::string& name,
 
 interop::TCppType_t interop::GetComplexType(const std::string& name) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return Cpp::GetComplexType(Cpp::GetType(name));
+  return Cpp::GetComplexType(dropError(Cpp::GetType(name), nullptr));
 }
 
 std::string interop::ResolveEnum(TCppScope_t handle) {
@@ -720,10 +795,12 @@ interop::TCppScope_t interop::GetUnderlyingScope(TCppScope_t scope) {
 interop::TCppScope_t interop::GetScope(const std::string& name,
                                        TCppScope_t parent_scope) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  if (interop::TCppScope_t scope = Cpp::GetScope(name, parent_scope))
+  if (interop::TCppScope_t scope =
+          dropError(Cpp::GetScope(name, parent_scope), nullptr))
     return scope;
   if (!parent_scope || parent_scope == Cpp::GetGlobalScope())
-    if (interop::TCppScope_t scope = Cpp::GetScopeFromCompleteName(name))
+    if (interop::TCppScope_t scope =
+            dropError(Cpp::GetScopeFromCompleteName(name), nullptr))
       return scope;
 
   // FIXME: avoid string parsing here
@@ -770,7 +847,7 @@ interop::TCppScope_t interop::GetTypeScope(TCppScope_t var) {
 interop::TCppScope_t interop::GetNamed(const std::string& name,
                                        TCppScope_t parent_scope) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return Cpp::GetNamed(name, parent_scope);
+  return dropError(Cpp::GetNamed(name, parent_scope), nullptr);
 }
 
 interop::TCppScope_t interop::GetParentScope(TCppScope_t scope) {
@@ -826,7 +903,7 @@ interop::TCppScope_t interop::GetActualClass(TCppScope_t klass,
   const std::type_info* typ = &typeid(*(AutoCastRTTI*)obj.data);
 
   std::string mangled_name = typ->name();
-  std::string demangled_name = Cpp::Demangle(mangled_name);
+  std::string demangled_name = dropError(Cpp::Demangle(mangled_name), "");
 
   if (TCppScope_t scope = interop::GetScope(demangled_name))
     return scope;
@@ -836,14 +913,15 @@ interop::TCppScope_t interop::GetActualClass(TCppScope_t klass,
 
 size_t interop::SizeOf(TCppScope_t klass) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return Cpp::SizeOf(klass);
+  return dropError(Cpp::SizeOf(klass), 0, OnError::EchoOnce, klass.data);
 }
 
 size_t interop::SizeOfType(TCppType_t klass) {
   if (!klass)
     return 0;
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return Cpp::GetSizeOfType(klass);
+  // Once per type, which is what a class has once per class.
+  return dropError(Cpp::GetSizeOfType(klass), 0, OnError::EchoOnce, klass.data);
 }
 
 bool interop::IsBuiltin(const std::string& type_name) {
@@ -884,7 +962,8 @@ bool interop::IsComplete(TCppScope_t scope) {
 // ---------------------------------------------------------
 interop::TCppObject_t interop::Allocate(TCppScope_t scope) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return Cpp::Allocate(scope, /*count=*/1);
+  return dropError(Cpp::Allocate(scope, /*count=*/1), nullptr,
+                   OnError::EchoOnce, scope.data);
 }
 
 void interop::Deallocate(TCppScope_t scope, TCppObject_t instance) {
@@ -896,14 +975,16 @@ interop::TCppObject_t interop::Construct(TCppScope_t scope,
                                          void* arena /*=nullptr*/) {
   std::lock_guard<std::recursive_mutex> Lock(
       InterOpMutex); // TODO: this shouldn't locks the JIT call
-  return Cpp::Construct(scope, arena, /*count=*/1);
+  return dropError(Cpp::Construct(scope, arena, /*count=*/1), nullptr,
+                   OnError::EchoOnce, scope.data);
 }
 
 void interop::Destruct(TCppScope_t scope, TCppObject_t instance,
                        size_t count /*=0*/) {
   std::lock_guard<std::recursive_mutex> Lock(
       InterOpMutex); // TODO: this shouldn't locks the JIT call
-  Cpp::Destruct(instance, scope, true, count);
+  dropError(Cpp::Destruct(instance, scope, true, count), OnError::EchoOnce,
+            scope.data);
 }
 
 static inline bool copy_args(Parameter* args, size_t nargs, void** vargs) {
@@ -942,7 +1023,12 @@ static inline bool WrapperCall(interop::TCppMethod_t method, size_t nargs,
   // if (!is_ready(wrap, is_direct))
   //     return false;        // happens with compilation error
   InterOpMutex.lock();
-  if (Cpp::JitCall JC = Cpp::MakeFunctionCallable(method)) {
+  // Why there is no wrapper goes to stderr.
+  Cpp::Result<Cpp::JitCall, Cpp::Error> Callable =
+      Cpp::MakeFunctionCallable(method);
+  if (!Callable.ok())
+    reportError(Callable, OnError::EchoOnce, method.data);
+  else if (const Cpp::JitCall& JC = *Callable) {
     InterOpMutex.unlock();
     bool runRelease = false;
     // const auto& fgen = /* is_direct ? faceptr.fDirect : */ faceptr;
@@ -1043,7 +1129,8 @@ interop::TCppObject_t interop::CallConstructor(TCppMethod_t method,
 void interop::CallDestructor(TCppScope_t scope, TCppObject_t self) {
   std::lock_guard<std::recursive_mutex> Lock(
       InterOpMutex); // TODO: this shouldn't locks the JIT call
-  Cpp::Destruct(self, scope, /*withFree=*/false, /*count=*/0);
+  dropError(Cpp::Destruct(self, scope, /*withFree=*/false, /*count=*/0),
+            OnError::EchoOnce, scope.data);
 }
 
 interop::TCppObject_t interop::CallO(TCppMethod_t method, TCppObject_t self,
@@ -1062,7 +1149,13 @@ interop::TCppObject_t interop::CallO(TCppMethod_t method, TCppObject_t self,
 interop::TCppFuncAddr_t interop::GetFunctionAddress(TCppMethod_t method,
                                                     bool /*check_enabled*/) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return Cpp::GetFunctionAddress(method);
+  Cpp::Result<void*, Cpp::Error> Address = Cpp::GetFunctionAddress(method);
+  // A missing symbol is a LinkError whether or not its code failed to
+  // materialize. Callers ask for an address that may not be there, such as
+  // for a callback with a Python fallback, so that goes unsaid.
+  if (!Address.ok() && Address.getAs<Cpp::LinkError>())
+    return nullptr;
+  return dropError(std::move(Address), nullptr, OnError::EchoOnce, method.data);
 }
 
 // handling of function argument buffer --------------------------------------
@@ -1148,7 +1241,8 @@ std::string interop::GetScopedFinalName(TCppScope_t klass) {
 
 bool interop::HasVirtualDestructor(TCppScope_t scope) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  TCppMethod_t func = Cpp::GetDestructor(scope);
+  TCppMethod_t func = dropError(Cpp::GetDestructor(scope), nullptr,
+                                OnError::EchoOnce, scope.data);
   return Cpp::IsVirtualMethod(func);
 }
 
@@ -1197,13 +1291,13 @@ interop::TCppIndex_t interop::GetNumBasesLongestBranch(TCppScope_t klass) {
 
 std::string interop::GetBaseName(TCppScope_t klass, TCppIndex_t ibase) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return Cpp::GetName(Cpp::GetBaseClass(klass, ibase));
+  return Cpp::GetName(dropError(Cpp::GetBaseClass(klass, ibase), nullptr));
 }
 
 interop::TCppScope_t interop::GetBaseScope(TCppScope_t klass,
                                            TCppIndex_t ibase) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return Cpp::GetBaseClass(klass, ibase);
+  return dropError(Cpp::GetBaseClass(klass, ibase), nullptr);
 }
 
 bool interop::IsSubclass(TCppScope_t derived, TCppScope_t base) {
@@ -1243,11 +1337,8 @@ bool interop::GetSmartPtrInfo(TCppScope_t klass, TCppScope_t* raw,
 
     // A templated operator-> (as in MSVC's std::shared_ptr) has a dependent
     // return type until it is instantiated.
-    if (Cpp::IsTemplatedFunction(ops[0])) {
-      std::vector<Cpp::FuncRef> ambiguous_candidates;
-      ops[0] =
-          Cpp::BestOverloadFunctionMatch(ops, {}, {}, ambiguous_candidates);
-    }
+    if (Cpp::IsTemplatedFunction(ops[0]))
+      ops[0] = Cpp::BestOverloadFunctionMatch(ops, {}, {}).value_or(nullptr);
     if (!ops[0])
       return false;
   }
@@ -1268,13 +1359,12 @@ ptrdiff_t interop::GetBaseOffset(TCppScope_t derived, TCppScope_t base,
   // Up-casts may start from a subobject whose complete type is unknown. For
   // down-casts, callers obtain the complete type with GetActualClass, so use
   // its static layout; address points to the base rather than the derived type.
-  intptr_t offset = Cpp::GetBaseClassOffset(
+  Cpp::Result<int64_t, Cpp::Error> Offset = Cpp::GetBaseClassOffset(
       derived, base, direction > 0 ? address.data : nullptr);
+  if (!Offset.ok())
+    return rerror ? -1 : 0;
 
-  if (offset == -1) // Cling error, treat silently
-    return rerror ? (ptrdiff_t)offset : 0;
-
-  return (ptrdiff_t)(direction < 0 ? -offset : offset);
+  return (ptrdiff_t)(direction < 0 ? -*Offset : *Offset);
 }
 
 // method/function reflection information ------------------------------------
@@ -1317,7 +1407,10 @@ std::string interop::GetFullName(TCppScope_t method) {
 
 interop::TCppType_t interop::GetMethodReturnType(TCppMethod_t method) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return Cpp::GetFunctionReturnType(method);
+  // A handle that is not a function has none. Why the body of an auto
+  // function does not instantiate goes to stderr, once per function.
+  return dropError(Cpp::GetFunctionReturnType(method), nullptr,
+                   OnError::EchoOnce, method.data);
 }
 
 bool interop::IsDeallocator(TCppMethod_t method,
@@ -1333,8 +1426,13 @@ interop::AllocType interop::IsAllocator(TCppMethod_t method) {
 
 std::string interop::GetMethodReturnTypeAsString(TCppMethod_t method) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return Cpp::GetTypeAsString(
-      Cpp::GetCanonicalType(Cpp::GetFunctionReturnType(method)));
+  // The return type of an auto function whose body does not instantiate is
+  // not deduced: it reads auto. A handle that is not a function has none.
+  Cpp::Result<Cpp::TypeRef, Cpp::Error> Ret =
+      Cpp::GetFunctionReturnType(method);
+  if (Ret.ok())
+    return Cpp::GetTypeAsString(Cpp::GetCanonicalType(*Ret));
+  return Ret.reasonAs<Cpp::UsageError>() ? "" : "auto";
 }
 
 interop::TCppIndex_t interop::GetMethodNumArgs(TCppMethod_t method) {
@@ -1592,9 +1690,9 @@ bool interop::IsStaticTemplate(TCppScope_t scope, const std::string& name) {
   return is_static;
 }
 
-interop::TCppMethod_t interop::GetMethodTemplate(TCppScope_t scope,
-                                                 const std::string& name,
-                                                 const std::string& proto) {
+Cpp::Result<interop::TCppMethod_t, Cpp::Error>
+interop::GetMethodTemplate(TCppScope_t scope, const std::string& name,
+                           const std::string& proto) {
   std::string pureName;
   std::string explicit_params;
   std::vector<interop::TCppMethod_t> unresolved_candidate_methods;
@@ -1612,11 +1710,10 @@ interop::TCppMethod_t interop::GetMethodTemplate(TCppScope_t scope,
   std::vector<Cpp::TemplateArgInfo> templ_params;
   interop::AppendTypesSlow(proto, arg_types, scope);
   interop::AppendTypesSlow(explicit_params, templ_params, scope);
-  interop::TCppMethod_t cppmeth = nullptr;
-  std::vector<Cpp::FuncRef> ambiguous_candidates;
-  cppmeth =
-      Cpp::BestOverloadFunctionMatch(unresolved_candidate_methods, templ_params,
-                                     arg_types, ambiguous_candidates);
+  Cpp::Result<Cpp::FuncRef, Cpp::Error> Best = Cpp::BestOverloadFunctionMatch(
+      unresolved_candidate_methods, templ_params, arg_types);
+  if (Best.ok())
+    return TCppMethod_t(Best.value().data);
 
   // If overload resolution failed but explicit template arguments were
   // supplied, fall back to direct template-argument substitution: ask Sema
@@ -1626,19 +1723,30 @@ interop::TCppMethod_t interop::GetMethodTemplate(TCppScope_t scope,
   // gives back exactly the viable specialisation. The wrapper-side argument
   // conversion then handles e.g. taking the address of an instance when the
   // substituted parameter is a pointer.
-  if (!cppmeth && !templ_params.empty()) {
+  if (!templ_params.empty()) {
     for (const auto& cand : unresolved_candidate_methods) {
-      if (Cpp::DeclRef spec = Cpp::InstantiateTemplate(
-              TCppScope_t(cand.data), templ_params.data(), templ_params.size(),
-              /*instantiate_body=*/false)) {
-        cppmeth = spec.data;
-        break;
-      }
+      Cpp::Result<Cpp::DeclRef, Cpp::Error> Spec = Cpp::InstantiateTemplate(
+          TCppScope_t(cand.data), templ_params.data(), templ_params.size(),
+          /*instantiate_body=*/false);
+      if (Spec.ok())
+        return TCppMethod_t(Spec.value().data);
     }
   }
 
-  return TCppMethod_t(cppmeth.data);
-  // if it fails, use Sema to propogate info about why it failed (DeductionInfo)
+  // Why overload resolution found nothing: the caller raises it.
+  return std::move(Best).error();
+}
+
+std::string interop::GetErrorMessage(const Cpp::Error& error) {
+  // The text may name declarations: it reads the AST, under InterOpMutex, as
+  // the interop layer's other calls do.
+  std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
+  return error.message();
+}
+
+std::string interop::GetCandidateSignature(TCppMethod_t method) {
+  std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
+  return Cpp::GetFunctionSignature(method);
 }
 
 static inline std::string type_remap(const std::string& n1,
@@ -1701,12 +1809,10 @@ interop::TCppMethod_t interop::GetGlobalOperator(TCppScope_t scope,
     else
       return nullptr;
   }
-  std::vector<Cpp::FuncRef> ambiguous_candidates;
-  interop::TCppMethod_t cppmeth = Cpp::BestOverloadFunctionMatch(
-      overloads, {}, arg_types, ambiguous_candidates);
-  if (cppmeth)
-    return cppmeth;
-  return nullptr;
+  // A probe: without a match, Python tries the reflected operator and its own
+  // fallbacks, so the reason is not raised.
+  return Cpp::BestOverloadFunctionMatch(overloads, {}, arg_types)
+      .value_or(nullptr);
 }
 
 // method properties ---------------------------------------------------------
@@ -1753,7 +1859,8 @@ void interop::GetDatamembers(TCppScope_t scope,
 
 bool interop::CheckDatamember(TCppScope_t scope, const std::string& name) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return (bool)Cpp::LookupDatamember(name, scope);
+  // A miss is an answer here, not an error.
+  return Cpp::LookupDatamember(name, scope).ok();
 }
 
 bool interop::IsLambdaClass(TCppType_t type) {
@@ -1770,8 +1877,11 @@ interop::TCppScope_t interop::WrapLambdaFromVariable(TCppScope_t var) {
        << "}\n";
 
   if (interop::Compile(code.str().c_str())) {
-    TCppScope_t res = Cpp::GetNamed(
-        name, Cpp::GetScope("__cppjit_internal_wrap_g", /*parent=*/nullptr));
+    TCppScope_t res = dropError(
+        Cpp::GetNamed(name, dropError(Cpp::GetScope("__cppjit_internal_wrap_g",
+                                                    /*parent=*/nullptr),
+                                      nullptr)),
+        nullptr);
     if (res)
       return res;
   }
@@ -1802,8 +1912,11 @@ interop::AdaptFunctionForLambdaReturn(interop::TCppMethod_t fn) {
        << fn_name << call.str() << "); }\n"
        << "}\n";
   if (interop::Compile(code.str().c_str())) {
-    TCppScope_t res = Cpp::GetNamed(
-        name, Cpp::GetScope("__cppjit_internal_wrap_g", /*parent=*/nullptr));
+    TCppScope_t res = dropError(
+        Cpp::GetNamed(name, dropError(Cpp::GetScope("__cppjit_internal_wrap_g",
+                                                    /*parent=*/nullptr),
+                                      nullptr)),
+        nullptr);
     if (res)
       return TCppMethod_t(res.data);
   }
@@ -1828,7 +1941,14 @@ std::string interop::GetTypeAsString(TCppType_t type) {
 
 intptr_t interop::GetDatamemberOffset(TCppScope_t var, TCppScope_t klass) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
-  return Cpp::GetVariableOffset(Cpp::GetUnderlyingScope(var), klass);
+  // An enum constant has no offset: a UsageError, and not a failure. Nor is
+  // a member reached through several bases (LookupError::Ambiguous), which
+  // was silent before too.
+  Cpp::Result<intptr_t, Cpp::Error> Offset =
+      Cpp::GetVariableOffset(Cpp::GetUnderlyingScope(var), klass);
+  if (!Offset.ok() && Offset.reasonAs<Cpp::LookupError>())
+    return 0;
+  return dropError(std::move(Offset), 0, OnError::EchoUnlessMisuse);
 }
 
 // data member properties ----------------------------------------------------
@@ -1875,8 +1995,11 @@ interop::TCppMethod_t interop::ReduceReturnType(TCppMethod_t fn,
        << result_type << ")::" << fn_name << call.str() << "; }\n"
        << "}\n";
   if (interop::Compile(code.str().c_str())) {
-    TCppScope_t res = Cpp::GetNamed(
-        name, Cpp::GetScope("__cppjit_internal_wrap_g", /*parent=*/nullptr));
+    TCppScope_t res = dropError(
+        Cpp::GetNamed(name, dropError(Cpp::GetScope("__cppjit_internal_wrap_g",
+                                                    /*parent=*/nullptr),
+                                      nullptr)),
+        nullptr);
     if (res)
       return TCppMethod_t(res.data);
   }
@@ -1904,9 +2027,9 @@ long long interop::GetEnumDataValue(TCppScope_t scope) {
   return Cpp::GetEnumConstantValue(scope);
 }
 
-interop::TCppScope_t interop::InstantiateTemplate(TCppScope_t tmpl,
-                                                  Cpp::TemplateArgInfo* args,
-                                                  size_t args_size) {
+Cpp::Result<interop::TCppScope_t, Cpp::Error>
+interop::InstantiateTemplate(TCppScope_t tmpl, Cpp::TemplateArgInfo* args,
+                             size_t args_size) {
   std::lock_guard<std::recursive_mutex> Lock(InterOpMutex);
   return Cpp::InstantiateTemplate(tmpl, args, args_size,
                                   /*instantiate_body=*/false);

@@ -13,6 +13,7 @@ using namespace cppjit;
 #include "LowLevelViews.h"
 #include "MemoryRegulator.h"
 #include "ProxyWrappers.h"
+#include "Py.h"
 #include "PyStrings.h"
 #include "TemplateProxy.h"
 #include "TupleOfInstances.h"
@@ -274,22 +275,27 @@ static PyObject* MakeCppTemplateClass(PyObject* /* self */, PyObject* args) {
   if (PyErr_Occurred())
     return nullptr;
 
-  interop::TCppScope_t scope =
+  Cpp::Result<interop::TCppScope_t, Cpp::Error> scope =
       interop::InstantiateTemplate(tmpl, types.data(), types.size());
   for (Cpp::TemplateArgInfo i : types) {
     if (i.m_IntegralValue)
       std::free((void*)i.m_IntegralValue);
   }
 
-  if (!scope) {
-    PyErr_Format(PyExc_TypeError,
-                 "Template instantiation failed: '%s' with args: '%s\n'",
-                 interop::GetScopedFinalName(tmpl).c_str(),
-                 PyUnicode_AsUTF8(PyObject_Repr(args)));
+  if (!scope.ok()) {
+    // What C++ says about it, such as Clang's diagnostics.
+    // A repr() that fails, or its text, leaves its exception pending.
+    PyObject* repr = PyObject_Repr(args);
+    if (const char* text = repr ? PyUnicode_AsUTF8(repr) : nullptr)
+      py::raiseInteropError({"Template instantiation failed: '",
+                             interop::GetScopedFinalName(tmpl),
+                             "' with args: '", text, "'"},
+                            std::move(scope).error());
+    Py_XDECREF(repr);
     return nullptr;
   }
 
-  return CreateScopeProxy(scope);
+  return CreateScopeProxy(*scope);
 }
 
 //----------------------------------------------------------------------------
@@ -999,18 +1005,37 @@ static PyMethodDef gcpyrtMethods[] = {
 
 struct module_state {
   PyObject* error;
+  py::BoundaryTypes boundary; // see Py.cxx
 };
 
 #define GETSTATE(m) ((struct module_state*)PyModule_GetState(m))
 
 static int cpycppjitmodule_traverse(PyObject* m, visitproc visit, void* arg) {
   Py_VISIT(GETSTATE(m)->error);
+  const py::BoundaryTypes& B = GETSTATE(m)->boundary;
+  Py_VISIT(B.OverloadError);
+  Py_VISIT(B.AmbiguityError);
+  Py_VISIT(B.DeductionError);
+  Py_VISIT(B.InstantiationError);
+  Py_VISIT(B.Candidate);
+  Py_VISIT(B.Diagnostic);
   return 0;
 }
 
 static int cpycppjitmodule_clear(PyObject* m) {
   Py_CLEAR(GETSTATE(m)->error);
+  py::BoundaryTypes& B = GETSTATE(m)->boundary;
+  Py_CLEAR(B.OverloadError);
+  Py_CLEAR(B.AmbiguityError);
+  Py_CLEAR(B.DeductionError);
+  Py_CLEAR(B.InstantiationError);
+  Py_CLEAR(B.Candidate);
+  Py_CLEAR(B.Diagnostic);
   return 0;
+}
+
+const py::BoundaryTypes& py::boundaryTypes() {
+  return GETSTATE(cpyrt::gThisModule)->boundary;
 }
 
 namespace cppjit::cpyrt {
@@ -1108,6 +1133,10 @@ static int Exec(PyObject* module) {
   gAbrtException =
       PyErr_NewException("cppjit.ll.AbortSignal", cppfatal, nullptr);
   PyModule_AddObject(gThisModule, "AbortSignal", gAbrtException);
+
+  // the exceptions of the errors of CppInterOp, see Py.cxx
+  if (!py::addBoundaryTypes(module, GETSTATE(module)->boundary))
+    return -1;
 
   // gbl namespace is injected in cppjit.py
 
