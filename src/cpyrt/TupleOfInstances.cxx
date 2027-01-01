@@ -32,8 +32,6 @@ static PyObject* ia_iternext(ia_iterobject* ia) {
   return result;
 }
 
-static int ia_traverse(ia_iterobject*, visitproc, void*) { return 0; }
-
 static PyObject* ia_getsize(ia_iterobject* ia, void*) {
   return PyLong_FromSsize_t(ia->ia_len);
 }
@@ -85,7 +83,7 @@ PyTypeObject InstanceArrayIter_Type = {
                           0) "cppjit.instancearrayiter", // tp_name
     sizeof(ia_iterobject),                               // tp_basicsize
     0,
-    (destructor)PyObject_GC_Del, // tp_dealloc
+    (destructor)PyObject_Del, // tp_dealloc
     0,
     0,
     0,
@@ -100,9 +98,9 @@ PyTypeObject InstanceArrayIter_Type = {
     0,
     0,
     0,
-    Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC, // tp_flags
+    Py_TPFLAGS_DEFAULT, // tp_flags
     0,
-    (traverseproc)ia_traverse, // tp_traverse
+    0, // tp_traverse
     0,
     0,
     0,
@@ -140,7 +138,8 @@ PyObject* TupleOfInstances_New(interop::TCppObject_t address,
       dims[0] == UNKNOWN_SIZE /* unknown shape or size */) {
     // no known length ... return an iterable object and let the user figure it
     // out
-    ia_iterobject* ia = PyObject_GC_New(ia_iterobject, &InstanceArrayIter_Type);
+    // It holds no Python object, so the GC does not need to see it.
+    ia_iterobject* ia = PyObject_New(ia_iterobject, &InstanceArrayIter_Type);
     if (!ia)
       return nullptr;
 
@@ -149,8 +148,6 @@ PyObject* TupleOfInstances_New(interop::TCppObject_t address,
     ia->ia_pos = 0;
     ia->ia_len = -1;
     ia->ia_stride = interop::SizeOf(klass);
-
-    PyObject_GC_Track(ia);
     return (PyObject*)ia;
   } else if (1 < dims.ndim()) {
     // not the innermost dimension, descend one level
