@@ -61,7 +61,11 @@ import warnings
 from types import ModuleType
 
 from . import _cpython_cppjit, _typemap
-from ._cpython_cppjit import _begin_capture_stderr, _end_capture_stderr
+from ._cpython_cppjit import (
+    _begin_capture_stderr,
+    _end_capture_stderr,
+    _error_message,
+)
 from ._version import __version__ as __version__
 
 # - lazy interpreter ----------------------------------------------------------
@@ -268,9 +272,13 @@ def macro(cppm):
 
 def load_library(name):
     """Explicitly load a shared library."""
-    reason = gbl.std.string()
-    result = gbl.Cpp.LoadLibrary(name, True, reason)
-    if result == False:  # noqa: E712
+    result = gbl.Cpp.LoadLibrary(name, True)
+    if not result.ok():
+        why = result.reasonAs[gbl.Cpp.LookupError]()
+        if why and int(why.__deref__()) == int(gbl.Cpp.LookupError.NotFound):
+            reason = "library not found"
+        else:
+            reason = _error_message(result)
         raise RuntimeError('Could not load library "%s": %s' % (name, reason))
 
     return True

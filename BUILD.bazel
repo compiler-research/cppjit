@@ -134,6 +134,10 @@ cc_library(
         "-DCPPINTEROP_INCLUDE_DIR='\"interop/include\"'",
         "-DCPPJIT_CLANG_MAJOR='\"" + LLVM_MAJOR + "\"'",
         "-DCPPJIT_CLANG_INCLUDE_DIR='\"interop/lib/clang/" + LLVM_MAJOR + "\"'",
+        # CMAKE: CppInterOp is loaded through Dispatch.h, not linked.
+        "-DCPPINTEROP_DISPATCH_CLIENT",
+        # CMAKE: inline functions are hidden, as in LLVM's build.
+        "-fvisibility-inlines-hidden",
         # CMAKE: -Wall -Wno-strict-aliasing -Wno-register.
         "-Wall",
         "-Wno-register",  # C++17 vs. Python headers

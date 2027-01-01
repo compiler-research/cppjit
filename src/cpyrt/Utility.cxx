@@ -387,8 +387,10 @@ cpyrt::Utility::FindBinaryOperator(const std::string& lcname,
       }
       fname << lcname << ", " << rcname << ">";
       proto << "const " << lcname << "&, const " << rcname;
+      // A helper that may not exist for these types: no binary operator then.
       interop::TCppMethod_t method =
-          interop::GetMethodTemplate(s_intern, fname.str(), proto.str());
+          interop::GetMethodTemplate(s_intern, fname.str(), proto.str())
+              .value_or(nullptr);
       if (method)
         pyfunc = new CPPFunction(s_intern, method);
     }

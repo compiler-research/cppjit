@@ -162,6 +162,12 @@ function(cppjit_add_cppinterop)
         if(Clang_DIR)
             list(APPEND _args -DClang_DIR=${Clang_DIR})
         endif()
+        # CppInterOp's ABI-breaking checks (WITH_ASSERTS, FORCE_ON or
+        # FORCE_OFF), if given.
+        if(DEFINED CPPINTEROP_ABI_BREAKING_CHECKS)
+            list(APPEND _args
+                -DCPPINTEROP_ABI_BREAKING_CHECKS=${CPPINTEROP_ABI_BREAKING_CHECKS})
+        endif()
         if(CMAKE_C_COMPILER)
             list(APPEND _args -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER})
         endif()
