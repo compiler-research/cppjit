@@ -13,7 +13,12 @@
 #include <vector>
 
 #include "callcontext.h"
-#include "precommondefs.h"
+
+#ifdef _MSC_VER
+#define RPY_EXPORTED extern __declspec(dllexport)
+#else
+#define RPY_EXPORTED extern __attribute__((visibility("default")))
+#endif
 
 // some more types; assumes cppjit_interop.h follows Python.h
 #ifndef PY_LONG_LONG
