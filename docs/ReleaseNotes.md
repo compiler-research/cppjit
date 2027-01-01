@@ -34,6 +34,9 @@ This release supports Python 3.12-3.14 and LLVM 21-22.
   not parse, for example on a host without a C++ toolchain.
 - Passing a non-contiguous numpy array where a pointer is expected raises a
   `TypeError` instead of possibly crashing.
+- Iterating over an empty `std::vector` (including one that previously held
+  elements and was `clear()`ed) no longer calls `data()`, avoiding a crash when
+  binding destroyed element storage for polymorphic class types.
 
 ## Contributors
 

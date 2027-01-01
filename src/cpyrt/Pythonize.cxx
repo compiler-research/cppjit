@@ -579,6 +579,10 @@ PyObject* VectorArray(PyObject* self, PyObject* args, PyObject* kwargs) {
 
 //-----------------------------------------------------------------------------
 static PyObject* vector_iter(PyObject* v) {
+  Py_ssize_t len = PySequence_Size(v);
+  if (len < 0)
+    return nullptr;
+
   vectoriterobject* vi = PyObject_GC_New(vectoriterobject, &VectorIter_Type);
   if (!vi)
     return nullptr;
@@ -597,6 +601,9 @@ static PyObject* vector_iter(PyObject* v) {
     vi->vi_flags = vectoriterobject::kNeedLifeLine;
 
   Py_INCREF(v);
+
+  vi->ii_pos = 0;
+  vi->ii_len = len;
 
   PyObject* pyvalue_type =
       PyObject_GetAttr((PyObject*)Py_TYPE(v), PyStrings::gValueTypePtr);
@@ -652,12 +659,16 @@ static PyObject* vector_iter(PyObject* v) {
         vi->vi_flags = vectoriterobject::kNeedLifeLine;
     }
 
-    PyObject* pydata = CallPyObjMethod(v, "__real_data");
-    if (!pydata || Utility::GetBuffer(pydata, '*', 1, vi->vi_data, false) == 0)
-      vi->vi_data = CPPInstance_Check(pydata)
-                        ? ((CPPInstance*)pydata)->GetObjectRaw()
-                        : nullptr;
-    Py_XDECREF(pydata);
+    if (vi->ii_len > 0) {
+      PyObject* pydata = CallPyObjMethod(v, "__real_data");
+      if (!pydata || Utility::GetBuffer(pydata, '*', 1, vi->vi_data, false) == 0)
+        vi->vi_data = CPPInstance_Check(pydata)
+                          ? ((CPPInstance*)pydata)->GetObjectRaw()
+                          : nullptr;
+      Py_XDECREF(pydata);
+    } else {
+      vi->vi_data = nullptr;
+    }
 
   } else {
     PyErr_Clear();
@@ -669,9 +680,6 @@ static PyObject* vector_iter(PyObject* v) {
   }
 
   Py_XDECREF(pyvalue_type);
-
-  vi->ii_pos = 0;
-  vi->ii_len = PySequence_Size(v);
 
   PyObject_GC_Track(vi);
   return (PyObject*)vi;

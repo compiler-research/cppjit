@@ -2495,3 +2495,63 @@ class TestSTLANY:
         my_inst = cppjit.gbl.STLANY.MyClass()
 
         cppjit.gbl.std.make_any["STLANY::MyClass*", "STLANY::MyClass*"](my_inst)
+
+
+class TestSTLVectorClearedIter:
+    def test01_iter_after_clear_polymorphic(self):
+        """
+        Iterating over a cleared std::vector of polymorphic class objects must
+        not call data() and pass destroyed element storage to BindCppObject.
+        """
+        import cppjit
+
+        cppjit.cppdef("""
+        #include <vector>
+
+        namespace ClearedVecIter {
+        struct Poly {
+            int val = 0;
+            Poly() = default;
+            explicit Poly(int v) : val(v) {}
+            virtual ~Poly() = default;
+        };
+        } // namespace ClearedVecIter
+        """)
+
+        Poly = cppjit.gbl.ClearedVecIter.Poly
+        VecPoly = cppjit.gbl.std.vector[Poly]
+
+        # Initially empty vector
+        v = VecPoly()
+        assert list(v) == []
+
+        # Populated vector iteration
+        v.push_back(Poly(1))
+        assert [x.val for x in v] == [1]
+
+        # Populated then cleared vector iteration
+        v.clear()
+        assert list(v) == []
+
+        # Multiple elements followed by clear()
+        v.push_back(Poly(2))
+        v.push_back(Poly(3))
+        assert [x.val for x in v] == [2, 3]
+        v.clear()
+        assert list(v) == []
+
+        # Clear followed by push_back and iteration
+        v.push_back(Poly(4))
+        assert [x.val for x in v] == [4]
+
+        # Indexing after clear()
+        v.clear()
+        with raises(IndexError):
+            _ = v[0]
+
+        # Primitive vector control
+        vd = cppjit.gbl.std.vector["double"]()
+        assert list(vd) == []
+        vd.push_back(1.5)
+        vd.clear()
+        assert list(vd) == []
